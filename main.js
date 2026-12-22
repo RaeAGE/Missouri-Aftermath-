@@ -74,6 +74,7 @@ scene.add(player);
 const controls = createControls(canvas);
 const input = controls.state;
 let yaw = 0, pitch = 0.35, velY = 0;
+let coyote = 0, jumpBuffer = 0;   // grace windows so a jump press is never dropped
 
 // Reused every frame: no allocations in the loop.
 const forward = new THREE.Vector3();
@@ -119,9 +120,16 @@ function update(dt) {
   velY -= 24 * dt;
   player.position.y += velY * dt;
   const floor = collide();
-  if (player.position.y <= floor) {
+  const grounded = player.position.y <= floor && velY <= 0;
+  if (grounded) {
     player.position.y = floor;
-    velY = input.A ? 9 : 0;
+    velY = 0;
+  }
+  coyote = grounded ? 0.1 : coyote - dt;
+  jumpBuffer = input.jumpPressed ? 0.12 : jumpBuffer - dt;
+  if (jumpBuffer > 0 && coyote > 0) {
+    velY = 9;
+    coyote = jumpBuffer = 0;
   }
 
   // Third-person camera; LT pulls in closer.
@@ -148,7 +156,13 @@ function updateHud(now) {
   if (now - hudTime < 250) return;
   fpsEl.textContent = `FPS ${Math.round((frames * 1000) / (now - hudTime))}`;
   inputEl.textContent = `Input: ${input.mode}`;
-  buttonsEl.textContent = `${['A', 'B', 'X', 'Y', 'L3'].filter((k) => input[k]).join(' ')} LT ${input.LT.toFixed(1)} RT ${input.RT.toFixed(1)}`;
+  const pad = input.pad;
+  if (pad) {
+    const pressed = pad.buttons.map((b, i) => (b.pressed || b.value > 0.5 ? i : -1)).filter((i) => i >= 0);
+    buttonsEl.textContent = `Axes ${pad.axes.map((a, i) => `${i}:${a.toFixed(2)}`).join(' ')} | Pressed: ${pressed.join(',') || '-'} | Last: ${input.lastButton < 0 ? '-' : input.lastButton} | ${pad.mapping || 'non-standard'}`;
+  } else {
+    buttonsEl.textContent = 'No gamepad detected (press any button)';
+  }
   frames = 0; hudTime = now;
 }
 

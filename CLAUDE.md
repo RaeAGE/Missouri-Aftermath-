@@ -3,16 +3,16 @@
 ## Tech Stack & Targets
 - **Engine:** Vanilla JavaScript (ES Modules) + Three.js (`0.170.0` via `importmap` CDN).
 - **Build:** Zero build tools, zero npm packages, zero bundlers. Must run natively via GitHub Pages.
-- **Platforms:** Locked 60fps target on Xbox Series X (Microsoft Edge), iPhone/Android mobile, and desktop browsers.
-- **Controls:** Universal input centralized in `controls.js` supporting Xbox Gamepad API (primary, radial deadzone), Keyboard/Mouse, and Mobile Touch (auto-hidden when gamepad is active).
+- **Platforms:** Locked 60fps target on Xbox Series X (Microsoft Edge) and desktop browsers.
+- **Controls:** Universal input centralized in `controls.js` supporting Xbox Gamepad API (primary, radial deadzone), and Keyboard/Mouse only. No touch controls.
 
 ## Flexible File Structure (Grow as needed)
 - Keep code modular: split new systems into small, separate ES module files (under ~300 lines each) rather than bloating one file.
 - Reuse existing helpers (`scene`, `camera`, `controls`, `audio`) instead of duplicating logic.
 - **Current Files (always list exact exports so files don't need to be re-read):**
-  - `index.html` — page shell, importmap, error capture, HUD/touch containers (no exports)
-  - `styles.css` — fullscreen layout, debug HUD, touch controls (no exports)
-  - `controls.js` — exports `createControls(canvas)` → `{ state, update(), endFrame() }`; `state`: `mode, moveX, moveY, lookX, lookY, lookDX, lookDY, A, B, X, Y, L3, LT, RT, toggleDebug`
+  - `index.html` — page shell, importmap, error capture, HUD containers (no exports)
+  - `styles.css` — fullscreen layout, debug HUD (no exports)
+  - `controls.js` — exports `createControls(canvas)` → `{ state, update(), endFrame() }`; `state`: `mode, moveX, moveY, lookX, lookY, lookDX, lookDY, A, B, X, Y, L3, LT, RT, jumpPressed, toggleDebug, pad, lastButton`
   - `main.js` — entry point: renderer, scene, camera, test world, player, debug HUD, 60fps loop (no exports)
   - *(Add `filename.js — exports ...` whenever a new file is created)*
 
@@ -21,7 +21,7 @@
 - **Zero Loop Allocations:** Reuse `THREE.Vector3`, `THREE.Quaternion`, `THREE.Matrix4`, and `THREE.Box3` outside `requestAnimationFrame` loops—never instantiate objects inside per-frame updates.
 - **Instancing & Pooling:** Use `THREE.InstancedMesh` for repeated world props/tiles and object-pool temporary effects (projectiles, particles, decals) with strict max caps.
 - **Zero External Assets:** Never reference external image, audio, or model URLs that can 404 or violate CORS. Use procedural `CanvasTexture`, Three.js geometries, Web Audio API synthesis (unlocked on first user input), or local `./assets/` paths only.
-- **Built-in Debug Overlay:** Maintain a toggleable lightweight HUD corner readout (`FPS`, active input mode, and `window.onerror` message capture) for console/mobile testing.
+- **Built-in Debug Overlay:** Maintain a toggleable lightweight HUD corner readout (`FPS`, active input mode, and `window.onerror` message capture) for console testing.
 
 ## Bulletproof Token-Saving Rules
 1. **Single Atomic Commit to `main`:** Batch all file creations and surgical edits for a prompt into **one single commit directly on `main`**—never make multiple commits per turn and never print code blocks or `// BEFORE` / `// AFTER` snippets in chat.

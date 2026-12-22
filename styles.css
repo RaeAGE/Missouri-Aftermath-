@@ -12,20 +12,3 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
 #hud-error { color: #ff8b8b; word-break: break-word; }
 #debug.collapsed > :not(#hud-fps):not(#hud-error) { display: none; }
 #hud { position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); pointer-events: none; }
-
-#touch { position: fixed; inset: 0; pointer-events: none; }
-#touch[hidden] { display: none; }
-.stick {
-  position: absolute; bottom: calc(24px + env(safe-area-inset-bottom));
-  width: 120px; height: 120px; border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.7); background: rgba(10, 16, 28, 0.2);
-}
-#stick-move { left: calc(24px + env(safe-area-inset-left)); }
-#stick-look { right: calc(24px + env(safe-area-inset-right)); }
-.knob { position: absolute; top: 34px; left: 34px; width: 48px; height: 48px; border-radius: 50%; background: rgba(255, 255, 255, 0.85); }
-#btn-jump {
-  position: absolute; pointer-events: auto; touch-action: none;
-  right: calc(48px + env(safe-area-inset-right)); bottom: calc(164px + env(safe-area-inset-bottom));
-  width: 72px; height: 72px; border-radius: 50%; border: 2px solid #fff;
-  background: rgba(60, 170, 80, 0.8); color: #fff; font: bold 22px ui-monospace, monospace;
-}
