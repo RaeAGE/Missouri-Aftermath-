@@ -2,7 +2,12 @@
 // Gamepad and keyboard/mouse are merged every frame; `mode` is only a label for the HUD.
 const DEADZONE = 0.15;
 const CURVE = 1.6;          // >1 gives finer control near the centre
-const BUTTONS = { A: 0, B: 1, X: 2, Y: 3, LT: 6, RT: 7, VIEW: 8, L3: 10 };
+const BUTTONS = {
+  A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, L3: 10, R3: 11,
+  dpadUp: 12, dpadDown: 13, dpadLeft: 14, dpadRight: 15,
+};
+// Digital inputs that map one-to-one from a pad button (triggers are analogue).
+const DIGITAL = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'L3', 'R3', 'dpadUp', 'dpadDown', 'dpadLeft', 'dpadRight'];
 
 export function createControls(canvas) {
   const state = {
@@ -10,7 +15,9 @@ export function createControls(canvas) {
     moveX: 0, moveY: 0,       // -1..1, +Y is forward
     lookX: 0, lookY: 0,       // stick rate, -1..1
     lookDX: 0, lookDY: 0,     // mouse pixels since last endFrame()
-    A: false, B: false, X: false, Y: false, L3: false, LT: 0, RT: 0,
+    A: false, B: false, X: false, Y: false, LT: 0, RT: 0,
+    LB: false, RB: false, L3: false, R3: false,
+    dpadUp: false, dpadDown: false, dpadLeft: false, dpadRight: false,
     jumpPressed: false,       // true for one frame per A / Space press
     toggleDebug: false,
     pad: null,                // active Gamepad, for the debug readout
@@ -21,6 +28,7 @@ export function createControls(canvas) {
   const moveStick = { x: 0, y: 0 };
   const lookStick = { x: 0, y: 0 };
   const centred = [false, false];   // fallback axes 4/5 seen at rest (triggers rest at -1)
+  let hatSeenAtRest = false;
   let activeIndex = -1, spaceQueued = false, aWasDown = false, viewWasDown = false;
 
   // Xbox Edge: hand the gamepad to the page instead of the browser's virtual cursor.
@@ -73,8 +81,17 @@ export function createControls(canvas) {
   const down = (pad, i) => !!pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.5);
   const value = (pad, i) => (pad.buttons[i] ? pad.buttons[i].value : 0);
 
+  // POV hat on axes[9]: -1 is up, then clockwise in steps of 2/7; rest is outside -1..1.
+  // Trusted only after that rest value is seen, so an ordinary axis at 0 can't press anything.
+  function readHat(pad) {
+    const v = pad.axes.length > 9 ? pad.axes[9] : NaN;
+    if (Math.abs(v) > 1.1) hatSeenAtRest = true;
+    return hatSeenAtRest && Math.abs(v) <= 1.05 ? Math.round((v + 1) * 3.5) % 8 : -1;
+  }
+
   function hasInput(pad) {
     for (let i = 0; i < pad.buttons.length; i++) if (down(pad, i)) return true;
+    if (readHat(pad) >= 0) return true;
     return Math.hypot(pad.axes[0] || 0, pad.axes[1] || 0) > DEADZONE ||
       Math.hypot(pad.axes[2] || 0, pad.axes[3] || 0) > DEADZONE;
   }
@@ -102,19 +119,22 @@ export function createControls(canvas) {
     if (!lookStick.x && !lookStick.y) shape(lookStick, centred[0] ? x : 0, centred[1] ? y : 0);
   }
 
-  const axis = (pos, alt, neg, alt2) => (keys[pos] || keys[alt] ? 1 : 0) - (keys[neg] || keys[alt2] ? 1 : 0);
+  const axis = (pos, neg) => (keys[pos] ? 1 : 0) - (keys[neg] ? 1 : 0);
 
   function update() {
     const pad = readPad();
     state.pad = pad;
 
-    const x = axis('KeyD', 'ArrowRight', 'KeyA', 'ArrowLeft');
-    const y = axis('KeyW', 'ArrowUp', 'KeyS', 'ArrowDown');
+    const x = axis('KeyD', 'KeyA');
+    const y = axis('KeyW', 'KeyS');
     const len = Math.hypot(x, y) || 1;
     state.moveX = x / len; state.moveY = y / len;
     state.lookX = state.lookY = 0;
-    state.A = !!keys.Space; state.B = !!keys.KeyC; state.X = !!keys.KeyE; state.Y = !!keys.KeyQ;
+    state.A = !!keys.Space; state.B = !!keys.KeyC; state.X = state.Y = false;
+    state.LB = !!keys.KeyQ; state.RB = !!keys.KeyE; state.R3 = !!keys.KeyV;
     state.L3 = !!(keys.ShiftLeft || keys.ShiftRight);
+    state.dpadUp = !!keys.ArrowUp; state.dpadDown = !!keys.ArrowDown;
+    state.dpadLeft = !!keys.ArrowLeft; state.dpadRight = !!keys.ArrowRight;
     state.LT = mouse.right ? 1 : 0; state.RT = mouse.left ? 1 : 0;
 
     let padA = false, viewDown = false;
@@ -126,11 +146,17 @@ export function createControls(canvas) {
       for (let i = 0; i < pad.buttons.length; i++) if (down(pad, i)) state.lastButton = i;
       padA = down(pad, BUTTONS.A);
       viewDown = down(pad, BUTTONS.VIEW);
-      state.A = state.A || padA;
-      state.B = state.B || down(pad, BUTTONS.B);
-      state.X = state.X || down(pad, BUTTONS.X);
-      state.Y = state.Y || down(pad, BUTTONS.Y);
-      state.L3 = state.L3 || down(pad, BUTTONS.L3);
+      for (let i = 0; i < DIGITAL.length; i++) {
+        const name = DIGITAL[i];
+        state[name] = state[name] || down(pad, BUTTONS[name]);
+      }
+      const hat = readHat(pad);
+      if (hat >= 0) {
+        state.dpadUp = state.dpadUp || hat === 7 || hat <= 1;
+        state.dpadRight = state.dpadRight || (hat >= 1 && hat <= 3);
+        state.dpadDown = state.dpadDown || (hat >= 3 && hat <= 5);
+        state.dpadLeft = state.dpadLeft || hat >= 5;
+      }
       state.LT = Math.max(state.LT, value(pad, BUTTONS.LT));
       state.RT = Math.max(state.RT, value(pad, BUTTONS.RT));
     }

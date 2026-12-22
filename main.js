@@ -150,18 +150,23 @@ const inputEl = document.getElementById('hud-input');
 const buttonsEl = document.getElementById('hud-buttons');
 debugEl.addEventListener('click', () => debugEl.classList.toggle('collapsed'));
 let frames = 0, hudTime = performance.now();
+const SHOWN = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'L3', 'R3', 'dpadUp', 'dpadDown', 'dpadLeft', 'dpadRight'];
+let seen = 0;   // bitmask, so a quick tap between HUD refreshes still shows
 
 function updateHud(now) {
   frames++;
+  for (let i = 0; i < SHOWN.length; i++) if (input[SHOWN[i]]) seen |= 1 << i;
   if (now - hudTime < 250) return;
   fpsEl.textContent = `FPS ${Math.round((frames * 1000) / (now - hudTime))}`;
   inputEl.textContent = `Input: ${input.mode}`;
+  const names = SHOWN.filter((_, i) => seen & (1 << i)).join(' ').replace(/dpad/g, 'D-');
+  seen = 0;
   const pad = input.pad;
   if (pad) {
     const pressed = pad.buttons.map((b, i) => (b.pressed || b.value > 0.5 ? i : -1)).filter((i) => i >= 0);
-    buttonsEl.textContent = `Axes ${pad.axes.map((a, i) => `${i}:${a.toFixed(2)}`).join(' ')} | Pressed: ${pressed.join(',') || '-'} | Last: ${input.lastButton < 0 ? '-' : input.lastButton} | ${pad.mapping || 'non-standard'}`;
+    buttonsEl.textContent = `Buttons: ${names || '-'} | Axes ${pad.axes.map((a, i) => `${i}:${a.toFixed(2)}`).join(' ')} | Pressed: ${pressed.join(',') || '-'} | Last: ${input.lastButton < 0 ? '-' : input.lastButton} | ${pad.mapping || 'non-standard'}`;
   } else {
-    buttonsEl.textContent = 'No gamepad detected (press any button)';
+    buttonsEl.textContent = `Buttons: ${names || '-'} | No gamepad detected (press any button)`;
   }
   frames = 0; hudTime = now;
 }
