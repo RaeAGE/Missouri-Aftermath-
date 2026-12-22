@@ -1,31 +1,31 @@
-# Project Rules & Architecture
+Project Rules & Architecture
+Tech Stack & Targets
+- Engine: Vanilla JavaScript (ES Modules) + Three.js (0.170.0 via importmap CDN).
+- Build: Zero build tools, zero npm packages, zero bundlers. Must run natively via GitHub Pages.
+- Platforms: Locked 60fps target on Xbox Series X (Microsoft Edge) and desktop browsers.
+- Controls: Universal input centralized in controls.js supporting Xbox Gamepad API (primary, radial deadzone), and Keyboard/Mouse only. No touch controls.
 
-## Tech Stack & Targets
-- **Engine:** Vanilla JavaScript (ES Modules) + Three.js (`0.170.0` via `importmap` CDN).
-- **Build:** Zero build tools, zero npm packages, zero bundlers. Must run natively via GitHub Pages.
-- **Platforms:** Locked 60fps target on Xbox Series X (Microsoft Edge) and desktop browsers.
-- **Controls:** Universal input centralized in `controls.js` supporting Xbox Gamepad API (primary, radial deadzone), and Keyboard/Mouse only. No touch controls.
-
-## Flexible File Structure (Grow as needed)
+Flexible File Structure (Grow as needed)
+- Keep all JS modules flat at the repo root (next to controls.js and main.js)—do not create nested src/ folders unless explicitly asked.
 - Keep code modular: split new systems into small, separate ES module files (under ~300 lines each) rather than bloating one file.
-- Reuse existing helpers (`scene`, `camera`, `controls`, `audio`) instead of duplicating logic.
-- **Current Files (always list exact exports so files don't need to be re-read):**
-  - `index.html` — page shell, importmap, error capture, HUD containers (no exports)
-  - `styles.css` — fullscreen layout, debug HUD (no exports)
-  - `controls.js` — exports `createControls(canvas)` → `{ state, update(), endFrame() }`; `state`: `mode, moveX, moveY, lookX, lookY, lookDX, lookDY, A, B, X, Y, L3, LT, RT, LB, RB, R3, dpadUp, dpadDown, dpadLeft, dpadRight, jumpPressed, toggleDebug, pad, lastButton`
-  - `main.js` — entry point: renderer, scene, camera, test world, player, debug HUD, 60fps loop (no exports)
-  - *(Add `filename.js — exports ...` whenever a new file is created)*
+- Reuse existing helpers (scene, camera, controls, audio) instead of duplicating logic.
+- Current Files (always list exact exports so files don't need to be re-read):
+  - index.html — page shell, importmap, error capture, HUD containers (no exports)
+  - styles.css — fullscreen layout, debug HUD (no exports)
+  - controls.js — exports createControls(canvas) → { state, update(), endFrame() }; state: mode, moveX, moveY, lookX, lookY, lookDX, lookDY, A, B, X, Y, L3, LT, RT, LB, RB, R3, dpadUp, dpadDown, dpadLeft, dpadRight, jumpPressed, toggleDebug, pad, lastButton
+  - main.js — entry point: renderer, scene, camera, test world, player, debug HUD, 60fps loop (no exports)
+  - (Add filename.js — exports ... whenever a new file is created)
 
-## 60 FPS Performance & Game Quality Guardrails
-- **Renderer Caps:** Clamp `renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))`, set `antialias: false` and `powerPreference: 'high-performance'`. Use at most 1 shadow-casting directional light (`1024x1024` shadow map max) and avoid heavy post-processing passes.
-- **Zero Loop Allocations:** Reuse `THREE.Vector3`, `THREE.Quaternion`, `THREE.Matrix4`, and `THREE.Box3` outside `requestAnimationFrame` loops—never instantiate objects inside per-frame updates.
-- **Instancing & Pooling:** Use `THREE.InstancedMesh` for repeated world props/tiles and object-pool temporary effects (projectiles, particles, decals) with strict max caps.
-- **Zero External Assets:** Never reference external image, audio, or model URLs that can 404 or violate CORS. Use procedural `CanvasTexture`, Three.js geometries, Web Audio API synthesis (unlocked on first user input), or local `./assets/` paths only.
-- **Built-in Debug Overlay:** Maintain a toggleable lightweight HUD corner readout (`FPS`, active input mode, and `window.onerror` message capture) for console testing.
+60 FPS Performance & Game Quality Guardrails
+- Renderer Caps: Clamp renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)), set antialias: false and powerPreference: 'high-performance'. Use at most 1 shadow-casting directional light (1024x1024 shadow map max) and avoid heavy post-processing passes.
+- Zero Loop Allocations: Reuse THREE.Vector3, THREE.Quaternion, THREE.Matrix4, and THREE.Box3 outside requestAnimationFrame loops—never instantiate objects inside per-frame updates.
+- Instancing & Pooling: Use THREE.InstancedMesh for repeated world props/tiles and object-pool temporary effects (projectiles, particles, decals) with strict max caps.
+- Zero External Assets: Never reference external image, audio, or model URLs that can 404 or violate CORS. Use procedural CanvasTexture, Three.js geometries, Web Audio API synthesis (unlocked on first user input), or local ./assets/ paths only.
+- Built-in Debug Overlay: Maintain a toggleable lightweight HUD corner readout (FPS, active input mode, and window.onerror message capture) for console testing.
 
-## Bulletproof Token-Saving Rules
-1. **Single Atomic Commit to `main`:** Batch all file creations and surgical edits for a prompt into **one single commit directly on `main`**—never make multiple commits per turn and never print code blocks or `// BEFORE` / `// AFTER` snippets in chat.
-2. **Read Only What You Edit, Never Guess:** Only inspect the specific file(s) being modified (never scan or grep the entire repo). Never guess existing variable, property, or function names—check the exact target file or `Current Files` map first so edits never break the build.
-3. **Plan Major Features First:** If a request touches 3+ files or introduces a new core system, output a 3–5 bullet plan first and wait for my approval before committing code.
-4. **Keep File Map Current:** Whenever adding a file or changing its exports, update the `Current Files` list in `CLAUDE.md` inside that same single commit.
-5. **One-Sentence Replies:** Reply with only a 1-sentence summary of what was committed—no code blocks, recaps, or filler unless I explicitly ask to inspect code.
+Bulletproof Token-Saving Rules
+1. Single Atomic Commit to main: Batch all file creations and surgical edits for a prompt into one single commit directly on main—never make multiple commits per turn and never print code blocks or // BEFORE / // AFTER snippets in chat.
+2. Read Only What You Edit, Never Guess: Only inspect the specific file(s) being modified (never scan or grep the entire repo). Never guess existing variable, property, or function names—check the exact target file or Current Files map first so edits never break the build.
+3. Plan Major Features First: If a request touches 3+ files or introduces a new core system, output a 3–5 bullet plan first and wait for my approval before committing code.
+4. Keep File Map Current: Whenever adding a file or changing its exports, update the Current Files list in CLAUDE.md inside that same single commit.
+5. One-Sentence Replies: Reply with only a 1-sentence summary of what was committed—no code blocks, recaps, or filler unless I explicitly ask to inspect code.
