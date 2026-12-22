@@ -13,15 +13,15 @@
   - *(Add a 1-line bullet here whenever a new file is created)*
 
 ## 60 FPS Performance & Engine Guardrails
-- **Renderer Caps:** Clamp `renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))`. Use at most 1 shadow-casting directional light (`1024x1024` shadow map max) and avoid expensive post-processing passes.
+- **Renderer Caps:** Clamp `renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))`, set `antialias: false` and `powerPreference: 'high-performance'`. Use at most 1 shadow-casting directional light (`1024x1024` shadow map max) and avoid expensive post-processing passes.
 - **Zero Loop Allocations:** Reuse `THREE.Vector3`, `THREE.Quaternion`, `THREE.Matrix4`, and `THREE.Box3` outside `requestAnimationFrame` loops—never instantiate objects inside per-frame updates.
 - **Instancing & Pooling:** Use `THREE.InstancedMesh` for repeated world props/tiles and object-pool temporary effects (projectiles, particles, decals) with strict max caps.
 - **Zero External Assets:** Never reference external image, audio, or model URLs that can 404 or violate CORS. Use procedural `CanvasTexture`, Three.js geometries, Web Audio API synthesis (unlocked on first user input), or local `./assets/` paths only.
 - **Built-in Debug Overlay:** Maintain a toggleable lightweight HUD corner readout (`FPS`, active input mode, and `window.onerror` message capture) for console/mobile testing.
 
 ## Strict Output Rules (Save tokens)
-1. **Never rewrite entire files** unless creating a brand-new file or explicitly asked. Output only minimal targeted diffs using `// BEFORE` and `// AFTER` markers.
+1. **Commit directly to `main`:** When creating or editing files, apply surgical edits and commit them directly to the `main` branch via GitHub rather than printing full files or `// BEFORE` / `// AFTER` blocks in chat.
 2. **Only read files I attach or mention.** Never scan or grep the entire repo unless I explicitly ask you to hunt a bug.
-3. **Plan multi-file changes first:** If a task touches 3+ files or adds a major feature, reply with a 3–5 bullet plan first and wait for my approval before writing code.
-4. **Update File List:** Whenever you add a new file, include the 1-line update for the `Current Files` list above.
-5. **No fluff:** Give only the requested code edits and a 1-sentence summary—no long explanations or recaps.
+3. **Plan multi-file changes first:** If a task touches 3+ files or adds a major feature, reply with a 3–5 bullet plan first and wait for my approval before committing code.
+4. **Update File List:** Whenever you add a new file, update the `Current Files` list above in the same commit.
+5. **No fluff:** Reply with only a 1-sentence summary of what you committed—no code blocks or long explanations unless I ask to see the code.
