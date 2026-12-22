@@ -10,6 +10,10 @@
 - Keep code modular: split new systems into small, separate ES module files (under ~300 lines each) rather than bloating one file.
 - Reuse existing helpers (`scene`, `camera`, `controls`, `audio`) instead of duplicating logic.
 - **Current Files (always list exact exports so files don't need to be re-read):**
+  - `index.html` — page shell, importmap, error capture, HUD/touch containers (no exports)
+  - `styles.css` — fullscreen layout, debug HUD, touch controls (no exports)
+  - `controls.js` — exports `createControls(canvas)` → `{ state, update(), endFrame() }`; `state`: `mode, moveX, moveY, lookX, lookY, lookDX, lookDY, A, B, X, Y, L3, LT, RT, toggleDebug`
+  - `main.js` — entry point: renderer, scene, camera, test world, player, debug HUD, 60fps loop (no exports)
   - *(Add `filename.js — exports ...` whenever a new file is created)*
 
 ## 60 FPS Performance & Game Quality Guardrails

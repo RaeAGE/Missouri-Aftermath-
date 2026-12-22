@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <title>Missouri Aftermath</title>
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    // Classic script so errors are caught even if a module or the CDN fails to load.
+    (function () {
+      function show(msg) {
+        var el = document.getElementById('hud-error');
+        if (el) el.textContent = msg; else window.__bootError = msg;
+      }
+      window.onerror = function (msg, src, line) { show('ERR ' + msg + ' @' + String(src).split('/').pop() + ':' + line); };
+      window.addEventListener('error', function (e) {
+        if (e.target && e.target.tagName) show('LOAD FAILED ' + (e.target.src || e.target.href || e.target.tagName));
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) { show('PROMISE ' + e.reason); });
+    })();
+  </script>
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="debug">
+    <div id="hud-fps">FPS --</div>
+    <div id="hud-input">Input: keyboard/mouse</div>
+    <div id="hud-buttons"></div>
+    <div id="hud-error"></div>
+  </div>
+  <div id="hud"></div>
+
+  <div id="touch" hidden>
+    <div class="stick" id="stick-move"><div class="knob"></div></div>
+    <div class="stick" id="stick-look"><div class="knob"></div></div>
+    <button id="btn-jump">A</button>
+  </div>
+
+  <script>if (window.__bootError) document.getElementById('hud-error').textContent = window.__bootError;</script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
