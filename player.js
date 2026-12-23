@@ -121,6 +121,7 @@ export function createPlayer({ collide } = {}) {
   // Rifle in the right hand (side -1, as the character faces +Z).
   const weapon = createWeapon();
   weapon.root.position.set(0, -0.262, 0.004);
+  weapon.root.scale.setScalar(1.45);
   arms[0].elbow.add(weapon.root);
   const aimQuat = new THREE.Quaternion(), chain = new THREE.Quaternion(), aimEuler = new THREE.Euler();
   let combat = 0, raise = 0, fired = false;
@@ -197,7 +198,8 @@ export function createPlayer({ collide } = {}) {
 
     hips.position.y = HIP_Y - c * 0.29 + Math.abs(Math.cos(phase)) * 0.05 * stride * (1 - air) + breathe * 0.006;
     torso.rotation.x = c * 0.4 + stride * (state.sprinting ? 0.22 : 0.06);
-    torso.rotation.y = swing * 0.1 * stride * (1 - raise);
+    torso.rotation.y = lerp(swing * 0.1 * stride, -0.5, raise);   // left shoulder forward when raised
+    head.rotation.y = 0.5 * raise;
     torso.scale.y = 1 + breathe * 0.012;
     head.rotation.x = -torso.rotation.x * 0.7;
     lock.rotation.x = stride * 0.22 + air * 0.2 + Math.sin(phase * 2) * 0.06 * stride;
@@ -226,11 +228,11 @@ export function createPlayer({ collide } = {}) {
     const [right, left] = arms;
     const look = pitch * raise;
     // The right arm always carries the rifle; the left only joins when it is raised.
-    right.shoulder.rotation.x = lerp(right.shoulder.rotation.x * 0.3 - 0.15, -0.35 + look * 0.8, raise);
-    right.shoulder.rotation.z = lerp(right.shoulder.rotation.z, 0.38, raise);
-    right.elbow.rotation.x = lerp(-0.7, -1.2, raise);
-    left.shoulder.rotation.x = lerp(left.shoulder.rotation.x, -1.1 + look * 0.8, raise);
-    left.shoulder.rotation.z = lerp(left.shoulder.rotation.z, -0.45, raise);
+    right.shoulder.rotation.x = lerp(right.shoulder.rotation.x * 0.3 - 0.15, -0.9 + look * 0.8, raise);
+    right.shoulder.rotation.z = lerp(-0.28, 0.05, raise);
+    right.elbow.rotation.x = lerp(-0.7, -1.05, raise);
+    left.shoulder.rotation.x = lerp(left.shoulder.rotation.x, -1.45 + look * 0.8, raise);
+    left.shoulder.rotation.z = lerp(left.shoulder.rotation.z, -0.42, raise);
     left.elbow.rotation.x = lerp(left.elbow.rotation.x, -0.05, raise);
 
     fired = weapon.update(dt, input.RT > 0.4 && raise > 0.6, state.aiming ? 1 : 0,
@@ -238,7 +240,7 @@ export function createPlayer({ collide } = {}) {
 
     // Cancel the arm and torso rotations so the barrel stays true.
     chain.copy(torso.quaternion).multiply(right.shoulder.quaternion).multiply(right.elbow.quaternion).invert();
-    aimQuat.setFromEuler(aimEuler.set(lerp(0.65, pitch, raise), 0, 0));
+    aimQuat.setFromEuler(aimEuler.set(lerp(0.55, pitch, raise), -0.45 * (1 - raise), 0));
     weapon.root.quaternion.copy(chain).multiply(aimQuat);
   }
 

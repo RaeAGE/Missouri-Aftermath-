@@ -4,7 +4,7 @@ import * as THREE from 'three';
 const INTERVAL = 0.12, FLASH = 0.05, STIFF = 420, DAMP = 30;
 
 export function createWeapon() {
-  const carbon = new THREE.MeshStandardMaterial({ color: 0x1b1f27, roughness: 0.85, flatShading: true });
+  const carbon = new THREE.MeshStandardMaterial({ color: 0x56637a, roughness: 0.7, flatShading: true });
   const metal = new THREE.MeshStandardMaterial({ color: 0x9aa4b2, roughness: 0.3, metalness: 0.7, flatShading: true });
   const neon = new THREE.MeshBasicMaterial({ color: 0x2ff5df });
   const box = new THREE.BoxGeometry(1, 1, 1);
@@ -27,8 +27,8 @@ export function createWeapon() {
   slab(carbon, 0, -0.025, 0.11, 0.035, 0.11, 0.06, -0.15); // magazine
   slab(carbon, 0, 0.045, 0.25, 0.048, 0.058, 0.1);      // handguard
   slab(carbon, 0, 0.115, 0.05, 0.03, 0.035, 0.08);      // sight
-  slab(neon, 0, 0.138, 0.05, 0.008, 0.01, 0.05);
-  for (const x of [-0.029, 0.029]) slab(neon, x, 0.062, 0.1, 0.004, 0.014, 0.2);
+  slab(neon, 0, 0.138, 0.05, 0.012, 0.014, 0.06);
+  for (const x of [-0.03, 0.03]) slab(neon, x, 0.062, 0.1, 0.008, 0.028, 0.24);
   const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.15, 8), metal);
   barrel.rotation.x = Math.PI / 2;
   barrel.position.set(0, 0.062, 0.34);
@@ -41,7 +41,7 @@ export function createWeapon() {
   // Muzzle flash: a flat four-point star facing back to the camera plus a small diamond.
   const star = new THREE.Shape();
   for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2, r = i % 2 ? 0.028 : 0.13;
+    const a = (i / 8) * Math.PI * 2, r = i % 2 ? 0.04 : 0.19;
     star[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
   }
   const glow = new THREE.MeshBasicMaterial({

@@ -45,7 +45,7 @@ export function createEffects(scene) {
   function impact(point, normal) {
     flat.setFromUnitVectors(Z, normal);
     position.copy(point).addScaledVector(normal, 0.01);
-    decalMesh.setMatrixAt(nextDecal++ % DECALS, matrix.compose(position, flat, scale.set(0.09, 0.09, 0.008)));
+    decalMesh.setMatrixAt(nextDecal++ % DECALS, matrix.compose(position, flat, scale.set(0.14, 0.14, 0.008)));
     decalMesh.instanceMatrix.needsUpdate = true;
     for (let n = 0; n < PER_HIT; n++) {
       const i = nextSpark++ % SPARKS, j = i * 3;
@@ -102,12 +102,12 @@ export function createEffects(scene) {
       const t = tracers[i];
       if (!t.length) continue;
       const tail = Math.min(t.travelled, t.length);
-      t.travelled += 140 * dt;
+      t.travelled += 90 * dt;
       const head = Math.min(t.travelled, t.length), len = head - tail;
       t.mesh.visible = len > 0.01;
       if (!t.mesh.visible) { t.length = 0; continue; }
       t.mesh.position.copy(t.from).addScaledVector(t.dir, tail + len / 2);
-      t.mesh.scale.set(0.022, 0.022, len);
+      t.mesh.scale.set(0.05, 0.05, len);
     }
     quat.identity();
     for (let i = 0; i < SPARKS; i++) {
@@ -116,7 +116,7 @@ export function createEffects(scene) {
       const j = i * 3;
       vel[j + 1] -= 14 * dt;
       pos[j] += vel[j] * dt; pos[j + 1] += vel[j + 1] * dt; pos[j + 2] += vel[j + 2] * dt;
-      const s = Math.max(0, life[i]) * 0.16;
+      const s = Math.max(0, life[i]) * 0.4;
       sparkMesh.setMatrixAt(i, matrix.compose(position.set(pos[j], pos[j + 1], pos[j + 2]), quat, scale.set(s, s, s)));
       sparkMesh.instanceMatrix.needsUpdate = true;
     }
