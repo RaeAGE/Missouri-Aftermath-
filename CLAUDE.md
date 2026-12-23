@@ -15,7 +15,8 @@ Flexible File Structure (Grow as needed)
   - world.js — exports createWorld(scene) → { update(dt, focus), dispose(), collide(position), raycast(origin, dir, max, normal) }; owns sky, fog, lights, ground, blocks and props; collide returns floor height
   - main.js — entry point: renderer, scene, camera, over-shoulder camera, tone mapping, debug HUD, 60fps loop (no exports)
   - weapon.js — exports createWeapon() → { root, muzzle, update(dt, trigger, steady, stride, phase, time) → fired }
-  - effects.js — exports createEffects(scene) → { tracer(from, to), impact(point, normal), shot(), update(dt) }; pools, synthesized gunshot, audio unlock
+  - effects.js — exports createEffects(scene) → { tracer(from, to), impact(point, normal, mark?), popup(point, head), hitSound(head), shot(), update(dt) }; pools, synthesized gunshot and hit sounds, audio unlock
+  - targets.js — exports createTargets(scene) → { raycast(origin, dir, max) → distance, damage() → { head, amount, killed } | null, update(dt) }; practice bots, hitboxes, respawn
   - (Add filename.js — exports ... whenever a new file is created)
 60 FPS Performance & Game Quality Guardrails
 - Renderer Caps: Clamp renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)), set antialias: false and powerPreference: 'high-performance'. Use at most 1 shadow-casting directional light (1024x1024 shadow map max) and avoid heavy post-processing passes.

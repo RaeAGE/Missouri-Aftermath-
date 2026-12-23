@@ -3,6 +3,7 @@ import { createControls } from './controls.js';
 import { createPlayer } from './player.js';
 import { createWorld } from './world.js';
 import { createEffects } from './effects.js';
+import { createTargets } from './targets.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -17,6 +18,15 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 200);
 const world = createWorld(scene);
 const effects = createEffects(scene);
+const targets = createTargets(scene);
+
+// Range score, rewritten only when a shot is fired.
+const scoreEl = document.getElementById('score');
+let hits = 0, headshots = 0, streak = 0, score = 0;
+function showScore() {
+  scoreEl.textContent = `Hits ${hits} · Headshots ${headshots}\nStreak ${streak} · Score ${score}`;
+}
+showScore();
 
 const controls = createControls(canvas);
 const input = controls.state;
@@ -66,6 +76,7 @@ function update(dt) {
   camera.rotateX(Math.sin(clock * 71) * shake * 0.009);
   camera.rotateY(Math.sin(clock * 53) * shake * 0.006);
 
+  targets.update(dt);
   effects.update(dt);
   world.update(dt, player.group.position);
 }
@@ -76,17 +87,30 @@ function shoot() {
   // Start level with the player, so nothing between camera and character is hit.
   const skip = Math.max(0, rayStart.subVectors(player.group.position, camera.position).dot(rayDir));
   rayStart.copy(camera.position).addScaledVector(rayDir, skip);
-  hitPoint.copy(rayStart).addScaledVector(rayDir, world.raycast(rayStart, rayDir, RANGE, normal));
+  const sight = world.raycast(rayStart, rayDir, RANGE, normal);
+  hitPoint.copy(rayStart).addScaledVector(rayDir, targets.raycast(rayStart, rayDir, sight));
 
   player.muzzle.getWorldPosition(muzzlePoint);
   rayDir.subVectors(hitPoint, muzzlePoint);
   const reach = rayDir.length() + 0.05;
   rayDir.normalize();
-  const distance = world.raycast(muzzlePoint, rayDir, reach, normal);
-  if (distance < reach) {
-    hitPoint.copy(muzzlePoint).addScaledVector(rayDir, distance);
-    effects.impact(hitPoint, normal);
+  const wall = world.raycast(muzzlePoint, rayDir, reach, normal);
+  const distance = targets.raycast(muzzlePoint, rayDir, wall);
+  const hit = targets.damage();
+  if (distance < reach) hitPoint.copy(muzzlePoint).addScaledVector(rayDir, distance);
+  if (hit) {
+    effects.impact(hitPoint, normal.copy(rayDir).negate(), false);
+    effects.popup(hitPoint, hit.head);
+    effects.hitSound(hit.head);
+    hits++;
+    streak++;
+    if (hit.head) headshots++;
+    score += hit.head ? 25 : 10;
+  } else {
+    if (distance < reach) effects.impact(hitPoint, normal);
+    streak = 0;
   }
+  showScore();
   effects.tracer(muzzlePoint, hitPoint);
   effects.shot();
   shake = Math.min(1, shake + (input.LT > 0.5 ? 0.45 : 0.7));

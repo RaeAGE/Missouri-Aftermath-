@@ -42,11 +42,70 @@ export function createEffects(scene) {
     t.mesh.quaternion.setFromUnitVectors(Z, t.dir);
   }
 
-  function impact(point, normal) {
+  // Damage pop-ups: textures are drawn once, sprites are reused, size is constant on screen.
+  function label(text, colour) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 64;
+    const g = c.getContext('2d');
+    g.font = 'bold 42px system-ui, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 7; g.strokeStyle = '#101622'; g.strokeText(text, 128, 32);
+    g.fillStyle = colour; g.fillText(text, 128, 32);
+    const texture = new THREE.CanvasTexture(c);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  }
+  const bodyLabel = label('34', '#ffffff'), headLabel = label('HEADSHOT', '#ffd23d');
+  const popups = Array.from({ length: 8 }, () => {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: bodyLabel, sizeAttenuation: false, depthTest: false, transparent: true, toneMapped: false,
+    }));
+    sprite.scale.set(0.2, 0.05, 1);
+    sprite.visible = false;
+    scene.add(sprite);
+    return { sprite, life: 0 };
+  });
+  let nextPopup = 0;
+
+  function popup(point, head) {
+    const p = popups[nextPopup++ % popups.length];
+    p.sprite.material.map = head ? headLabel : bodyLabel;
+    p.sprite.position.copy(point);
+    p.sprite.position.y += 0.25;
+    p.sprite.visible = true;
+    p.life = 0.7;
+  }
+
+  // Body hits thud; headshots ring with two inharmonic partials.
+  function tone(type, from, to, volume, length) {
+    const t = audio.currentTime;
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.exponentialRampToValueAtTime(to, t + length);
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + length);
+    osc.connect(gain).connect(out);
+    osc.start(t);
+    osc.stop(t + length + 0.01);
+  }
+
+  function hitSound(head) {
+    if (!audio || audio.state !== 'running') return;
+    if (head) {
+      tone('triangle', 2350, 2300, 0.4, 0.35);
+      tone('sine', 3730, 3690, 0.2, 0.22);
+    } else tone('sine', 420, 140, 0.45, 0.08);
+  }
+
+  // `mark` leaves a bullet mark: off for targets, which move.
+  function impact(point, normal, mark = true) {
     flat.setFromUnitVectors(Z, normal);
     position.copy(point).addScaledVector(normal, 0.01);
-    decalMesh.setMatrixAt(nextDecal++ % DECALS, matrix.compose(position, flat, scale.set(0.14, 0.14, 0.008)));
-    decalMesh.instanceMatrix.needsUpdate = true;
+    if (mark) {
+      decalMesh.setMatrixAt(nextDecal++ % DECALS, matrix.compose(position, flat, scale.set(0.14, 0.14, 0.008)));
+      decalMesh.instanceMatrix.needsUpdate = true;
+    }
     for (let n = 0; n < PER_HIT; n++) {
       const i = nextSpark++ % SPARKS, j = i * 3;
       pos[j] = point.x; pos[j + 1] = point.y; pos[j + 2] = point.z;
@@ -109,6 +168,14 @@ export function createEffects(scene) {
       t.mesh.position.copy(t.from).addScaledVector(t.dir, tail + len / 2);
       t.mesh.scale.set(0.05, 0.05, len);
     }
+    for (let i = 0; i < popups.length; i++) {
+      const p = popups[i];
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      p.sprite.position.y += 0.8 * dt;
+      p.sprite.material.opacity = Math.min(1, p.life * 3);
+      p.sprite.visible = p.life > 0;
+    }
     quat.identity();
     for (let i = 0; i < SPARKS; i++) {
       if (life[i] <= 0) continue;
@@ -122,5 +189,5 @@ export function createEffects(scene) {
     }
   }
 
-  return { tracer, impact, shot, update };
+  return { tracer, impact, popup, hitSound, shot, update };
 }

@@ -16,3 +16,8 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
   position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
   border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(10, 16, 28, 0.75);
 }
+#score {
+  position: absolute; top: 8px; right: 8px; padding: 6px 10px; border-radius: 8px;
+  background: rgba(10, 16, 28, 0.72); color: #e9fbff; font-size: 13px; line-height: 1.5;
+  text-align: right; white-space: pre; font-variant-numeric: tabular-nums;
+}
