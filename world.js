@@ -154,6 +154,40 @@ export function createWorld(scene) {
     return floor;
   }
 
+  // Distance along a unit `dir` to the first block or the ground, or `max` for a miss.
+  // Writes the surface normal of a hit into `normal`.
+  function raycast(origin, dir, max, normal) {
+    let best = max;
+    if (dir.y < 0) {
+      const t = -origin.y / dir.y;
+      if (t >= 0 && t < best) { best = t; normal.set(0, 1, 0); }
+    }
+    for (let i = 0; i < BLOCKS.length; i++) {
+      const b = BLOCKS[i];
+      let near = -Infinity, far = Infinity, axis = 0;
+      for (let a = 0; a < 3; a++) {
+        const o = a === 0 ? origin.x - b[0] : a === 1 ? origin.y - b[3] / 2 : origin.z - b[1];
+        const d = a === 0 ? dir.x : a === 1 ? dir.y : dir.z;
+        const half = b[2 + a] / 2;
+        if (Math.abs(d) < 1e-8) {
+          if (Math.abs(o) > half) { far = -Infinity; break; }
+          continue;
+        }
+        const t1 = (-half - o) / d, t2 = (half - o) / d;
+        const enter = Math.min(t1, t2);
+        if (enter > near) { near = enter; axis = a; }
+        far = Math.min(far, Math.max(t1, t2));
+      }
+      if (near < 0 || near > far || near >= best) continue;
+      best = near;
+      normal.set(0, 0, 0);
+      if (axis === 0) normal.x = -Math.sign(dir.x);
+      else if (axis === 1) normal.y = -Math.sign(dir.y);
+      else normal.z = -Math.sign(dir.z);
+    }
+    return best;
+  }
+
   // `focus` is the player position: the sky and shadow area follow it.
   function update(dt, focus) {
     if (!focus) return;
@@ -174,5 +208,5 @@ export function createWorld(scene) {
     scene.fog = null;
   }
 
-  return { update, dispose, collide };
+  return { update, dispose, collide, raycast };
 }

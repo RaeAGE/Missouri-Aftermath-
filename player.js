@@ -1,5 +1,6 @@
 // Stylized tactical agent: procedural model, Fortnite-style movement and pose animation.
 import * as THREE from 'three';
+import { createWeapon } from './weapon.js';
 
 const SPEED = { walk: 5.5, sprint: 9, crouch: 2.8, aim: 3.5 };
 const JUMP_VELOCITY = 9.8, GRAVITY_UP = 28, GRAVITY_DOWN = 40;
@@ -117,6 +118,13 @@ export function createPlayer({ collide } = {}) {
   const { group, hips, torso, head, lock, arms, legs } = model;
   group.rotation.y = Math.PI;
 
+  // Rifle in the right hand (side -1, as the character faces +Z).
+  const weapon = createWeapon();
+  weapon.root.position.set(0, -0.262, 0.004);
+  arms[0].elbow.add(weapon.root);
+  const aimQuat = new THREE.Quaternion(), chain = new THREE.Quaternion(), aimEuler = new THREE.Euler();
+  let combat = 0, raise = 0, fired = false;
+
   const state = {
     grounded: true, crouching: false, sprinting: false, aiming: false,
     speed: 0, velY: 0, crouchAmount: 0,
@@ -136,9 +144,11 @@ export function createPlayer({ collide } = {}) {
     const pushing = wish.lengthSq() > 0.01;
 
     state.aiming = input.LT > 0.5;
+    const firing = input.RT > 0.4;
+    combat = firing || state.aiming ? 0.7 : Math.max(0, combat - dt);
     // Shift is hold-to-sprint; L3 is a stick click, so on a pad it latches until you stop.
     const latched = state.sprinting && input.mode === 'gamepad' && !state.crouching;
-    state.sprinting = pushing && !state.aiming && (input.L3 || latched);
+    state.sprinting = pushing && !state.aiming && !firing && (input.L3 || latched);
     if (state.sprinting) state.crouching = false;
 
     const max = state.crouching ? SPEED.crouch : state.aiming ? SPEED.aim : state.sprinting ? SPEED.sprint : SPEED.walk;
@@ -149,10 +159,11 @@ export function createPlayer({ collide } = {}) {
     group.position.z += velocity.z * dt;
 
     // Turn to face travel, or stay locked to the camera while aiming.
-    if (state.aiming || pushing) {
-      const want = state.aiming ? cameraYaw + Math.PI : Math.atan2(wish.x, wish.z);
+    const facing = state.aiming || combat > 0;
+    if (facing || pushing) {
+      const want = facing ? cameraYaw + Math.PI : Math.atan2(wish.x, wish.z);
       const diff = Math.atan2(Math.sin(want - group.rotation.y), Math.cos(want - group.rotation.y));
-      group.rotation.y += diff * ease(state.aiming ? 22 : 13, dt);
+      group.rotation.y += diff * ease(facing ? 22 : 13, dt);
     }
 
     state.velY -= (state.velY > 0 ? GRAVITY_UP : GRAVITY_DOWN) * dt;
@@ -186,7 +197,7 @@ export function createPlayer({ collide } = {}) {
 
     hips.position.y = HIP_Y - c * 0.29 + Math.abs(Math.cos(phase)) * 0.05 * stride * (1 - air) + breathe * 0.006;
     torso.rotation.x = c * 0.4 + stride * (state.sprinting ? 0.22 : 0.06);
-    torso.rotation.y = swing * 0.1 * stride;
+    torso.rotation.y = swing * 0.1 * stride * (1 - raise);
     torso.scale.y = 1 + breathe * 0.012;
     head.rotation.x = -torso.rotation.x * 0.7;
     lock.rotation.x = stride * 0.22 + air * 0.2 + Math.sin(phase * 2) * 0.06 * stride;
@@ -209,10 +220,33 @@ export function createPlayer({ collide } = {}) {
     }
   }
 
-  function update(dt, input, cameraYaw) {
-    move(dt, input, cameraYaw);
-    animate(dt);
+  // Blend the arms into a two-handed hold, then point the rifle where the camera looks.
+  function hold(dt, input, pitch) {
+    raise += ((combat > 0 ? 1 : 0) - raise) * ease(28, dt);
+    const [right, left] = arms;
+    const look = pitch * raise;
+    // The right arm always carries the rifle; the left only joins when it is raised.
+    right.shoulder.rotation.x = lerp(right.shoulder.rotation.x * 0.3 - 0.15, -0.35 + look * 0.8, raise);
+    right.shoulder.rotation.z = lerp(right.shoulder.rotation.z, 0.38, raise);
+    right.elbow.rotation.x = lerp(-0.7, -1.2, raise);
+    left.shoulder.rotation.x = lerp(left.shoulder.rotation.x, -1.1 + look * 0.8, raise);
+    left.shoulder.rotation.z = lerp(left.shoulder.rotation.z, -0.45, raise);
+    left.elbow.rotation.x = lerp(left.elbow.rotation.x, -0.05, raise);
+
+    fired = weapon.update(dt, input.RT > 0.4 && raise > 0.6, state.aiming ? 1 : 0,
+      state.grounded ? state.speed / SPEED.walk : 0, phase, time);
+
+    // Cancel the arm and torso rotations so the barrel stays true.
+    chain.copy(torso.quaternion).multiply(right.shoulder.quaternion).multiply(right.elbow.quaternion).invert();
+    aimQuat.setFromEuler(aimEuler.set(lerp(0.65, pitch, raise), 0, 0));
+    weapon.root.quaternion.copy(chain).multiply(aimQuat);
   }
 
-  return { group, update, getState: () => state };
+  function update(dt, input, cameraYaw, cameraPitch = 0) {
+    move(dt, input, cameraYaw);
+    animate(dt);
+    hold(dt, input, cameraPitch);
+  }
+
+  return { group, update, getState: () => state, muzzle: weapon.muzzle, hasFired: () => fired };
 }

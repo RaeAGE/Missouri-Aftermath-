@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createControls } from './controls.js';
 import { createPlayer } from './player.js';
 import { createWorld } from './world.js';
+import { createEffects } from './effects.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -15,10 +16,12 @@ renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 200);
 const world = createWorld(scene);
+const effects = createEffects(scene);
 
 const controls = createControls(canvas);
 const input = controls.state;
-let yaw = 0, pitch = 0.15, aim = 0;
+let yaw = 0, pitch = 0.15, aim = 0, shake = 0, clock = 0;
+const RANGE = 120;
 
 // Reused every frame: no allocations in the loop.
 const forward = new THREE.Vector3();
@@ -26,6 +29,8 @@ const right = new THREE.Vector3();
 const look = new THREE.Vector3();
 const pivot = new THREE.Vector3();
 const aimPoint = new THREE.Vector3();
+const rayDir = new THREE.Vector3(), rayStart = new THREE.Vector3(), hitPoint = new THREE.Vector3();
+const muzzlePoint = new THREE.Vector3(), normal = new THREE.Vector3();
 
 const player = createPlayer({ collide: world.collide });
 scene.add(player.group);
@@ -34,7 +39,7 @@ function update(dt) {
   const sensitivity = 1 - aim * 0.45;
   yaw -= (input.lookX * 2.8 * dt + input.lookDX * 0.0025) * sensitivity;
   pitch = THREE.MathUtils.clamp(pitch + (input.lookY * 1.8 * dt + input.lookDY * 0.0022) * sensitivity, -0.6, 1.2);
-  player.update(dt, input, yaw);
+  player.update(dt, input, yaw, pitch);
 
   // Over-the-shoulder camera: behind and right; LT glides closer and narrows the view.
   aim += (input.LT - aim) * (1 - Math.exp(-12 * dt));
@@ -53,7 +58,38 @@ function update(dt) {
     camera.updateProjectionMatrix();
   }
 
+  if (player.hasFired()) shoot();
+
+  // Small, fast-decaying camera shake, applied after aiming so it never moves the shot.
+  shake *= Math.exp(-18 * dt);
+  clock += dt;
+  camera.rotateX(Math.sin(clock * 71) * shake * 0.009);
+  camera.rotateY(Math.sin(clock * 53) * shake * 0.006);
+
+  effects.update(dt);
   world.update(dt, player.group.position);
+}
+
+// Find what the crosshair covers, then trace from the muzzle so nearby cover still blocks shots.
+function shoot() {
+  rayDir.subVectors(aimPoint, camera.position).normalize();
+  // Start level with the player, so nothing between camera and character is hit.
+  const skip = Math.max(0, rayStart.subVectors(player.group.position, camera.position).dot(rayDir));
+  rayStart.copy(camera.position).addScaledVector(rayDir, skip);
+  hitPoint.copy(rayStart).addScaledVector(rayDir, world.raycast(rayStart, rayDir, RANGE, normal));
+
+  player.muzzle.getWorldPosition(muzzlePoint);
+  rayDir.subVectors(hitPoint, muzzlePoint);
+  const reach = rayDir.length() + 0.05;
+  rayDir.normalize();
+  const distance = world.raycast(muzzlePoint, rayDir, reach, normal);
+  if (distance < reach) {
+    hitPoint.copy(muzzlePoint).addScaledVector(rayDir, distance);
+    effects.impact(hitPoint, normal);
+  }
+  effects.tracer(muzzlePoint, hitPoint);
+  effects.shot();
+  shake = Math.min(1, shake + (input.LT > 0.5 ? 0.45 : 0.7));
 }
 
 // Debug HUD

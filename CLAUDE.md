@@ -11,9 +11,11 @@ Flexible File Structure (Grow as needed)
   - index.html — page shell, importmap, error capture, HUD containers (no exports)
   - styles.css — fullscreen layout, debug HUD (no exports)
   - controls.js — exports createControls(canvas) → { state, update(), endFrame() }; state: mode, moveX, moveY, lookX, lookY, lookDX, lookDY, A, B, X, Y, L3, LT, RT, LB, RB, R3, dpadUp, dpadDown, dpadLeft, dpadRight, jumpPressed, toggleDebug, pad, lastButton
-  - player.js — exports createPlayer({ collide }?) → { group, update(dt, input, cameraYaw), getState() }; collide(position) returns floor height; getState(): grounded, crouching, sprinting, aiming, speed, velY, crouchAmount
-  - world.js — exports createWorld(scene) → { update(dt, focus), dispose(), collide(position) }; owns sky, fog, lights, ground, blocks and props; collide returns floor height
+  - player.js — exports createPlayer({ collide }?) → { group, update(dt, input, cameraYaw, cameraPitch), getState(), muzzle, hasFired() }; collide(position) returns floor height; getState(): grounded, crouching, sprinting, aiming, speed, velY, crouchAmount
+  - world.js — exports createWorld(scene) → { update(dt, focus), dispose(), collide(position), raycast(origin, dir, max, normal) }; owns sky, fog, lights, ground, blocks and props; collide returns floor height
   - main.js — entry point: renderer, scene, camera, over-shoulder camera, tone mapping, debug HUD, 60fps loop (no exports)
+  - weapon.js — exports createWeapon() → { root, muzzle, update(dt, trigger, steady, stride, phase, time) → fired }
+  - effects.js — exports createEffects(scene) → { tracer(from, to), impact(point, normal), shot(), update(dt) }; pools, synthesized gunshot, audio unlock
   - (Add filename.js — exports ... whenever a new file is created)
 60 FPS Performance & Game Quality Guardrails
 - Renderer Caps: Clamp renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)), set antialias: false and powerPreference: 'high-performance'. Use at most 1 shadow-casting directional light (1024x1024 shadow map max) and avoid heavy post-processing passes.
