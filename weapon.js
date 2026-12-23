@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 
 const INTERVAL = 0.12, FLASH = 0.05, STIFF = 420, DAMP = 30;
+const MAG = 30, RESERVE = 120, RELOAD = 1.4;   // the reserve never runs out
 
 export function createWeapon() {
   const carbon = new THREE.MeshStandardMaterial({ color: 0x56637a, roughness: 0.7, flatShading: true });
@@ -55,14 +56,27 @@ export function createWeapon() {
   flash.visible = false;
   muzzle.add(flash);
 
-  let cooldown = 0, flashTime = 0, back = 0, backVel = 0, rise = 0, riseVel = 0;
+  let cooldown = 0, flashTime = 0, back = 0, backVel = 0, rise = 0, riseVel = 0, reloadTime = 0;
+  const ammo = { mag: MAG, reserve: RESERVE, reloading: false, progress: 0 };
 
   // Returns true on the frames where a shot leaves the barrel.
-  function update(dt, trigger, steady, stride, phase, time) {
+  function update(dt, trigger, steady, stride, phase, time, reload) {
     cooldown = Math.max(0, cooldown - dt);
     flashTime = Math.max(0, flashTime - dt);
-    const fired = trigger && cooldown <= 0;
+    if (ammo.reloading) {
+      reloadTime += dt;
+      if (reloadTime >= RELOAD) {
+        ammo.reloading = false;
+        ammo.mag = MAG;
+      }
+    } else if ((reload && ammo.mag < MAG) || (trigger && ammo.mag === 0 && cooldown <= 0)) {
+      ammo.reloading = true;
+      reloadTime = 0;
+    }
+    ammo.progress = ammo.reloading ? reloadTime / RELOAD : 0;
+    const fired = trigger && cooldown <= 0 && !ammo.reloading && ammo.mag > 0;
     if (fired) {
+      ammo.mag--;
       cooldown = INTERVAL;
       flashTime = FLASH;
       backVel += 1.3;
@@ -80,12 +94,15 @@ export function createWeapon() {
     body.position.x = (Math.sin(phase) * 0.012 * move + Math.sin(time * 1.3) * 0.004) * sway;
     body.position.y = (Math.abs(Math.cos(phase)) * 0.016 * move + Math.sin(time * 2.2) * 0.005) * sway;
     body.position.z = -back;
-    body.rotation.x = -rise;          // negative X lifts the muzzle
+    const dip = Math.sin(Math.PI * ammo.progress);   // 0 → 1 → 0 across a reload
+    body.position.y -= dip * 0.07;
+    body.rotation.x = -rise + dip * 0.55;            // negative X lifts the muzzle
+    body.rotation.z = dip * 0.7;
     body.rotation.y = Math.sin(phase) * 0.04 * move * sway;
     flash.visible = flashTime > 0;
     flash.scale.setScalar(0.4 + 0.6 * (flashTime / FLASH));
     return fired;
   }
 
-  return { root, muzzle, update };
+  return { root, muzzle, ammo, update };
 }

@@ -20,6 +20,25 @@ const world = createWorld(scene);
 const effects = createEffects(scene);
 const targets = createTargets(scene);
 
+// Ammo readout: the page is touched only when something changes.
+const ammoEl = document.getElementById('ammo');
+const magEl = document.getElementById('ammo-mag'), reserveEl = document.getElementById('ammo-reserve');
+let shownMag = -1, shownReload = false;
+function updateAmmo() {
+  const { mag, reserve, reloading } = player.ammo;
+  if (mag !== shownMag) {
+    shownMag = mag;
+    magEl.textContent = mag;
+    reserveEl.textContent = `/ ${reserve}`;
+    ammoEl.classList.toggle('low', mag < 6);
+  }
+  if (reloading !== shownReload) {
+    shownReload = reloading;
+    ammoEl.classList.toggle('reloading', reloading);
+    if (reloading) effects.reloadSound();
+  }
+}
+
 // Range score, rewritten only when a shot is fired.
 const scoreEl = document.getElementById('score');
 let hits = 0, headshots = 0, streak = 0, score = 0;
@@ -51,17 +70,20 @@ function update(dt) {
   pitch = THREE.MathUtils.clamp(pitch + (input.lookY * 1.8 * dt + input.lookDY * 0.0022) * sensitivity, -0.6, 1.2);
   player.update(dt, input, yaw, pitch);
 
+  updateAmmo();
+
   // Over-the-shoulder camera: behind and right; LT glides closer and narrows the view.
-  aim += (input.LT - aim) * (1 - Math.exp(-12 * dt));
+  aim += ((player.ammo.reloading ? 0 : input.LT) - aim) * (1 - Math.exp(-12 * dt));
   forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
   right.set(-forward.z, 0, forward.x);
   look.set(forward.x * Math.cos(pitch), -Math.sin(pitch), forward.z * Math.cos(pitch));
   pivot.copy(player.group.position).addScaledVector(right, 0.8 - aim * 0.15);
-  pivot.y += 1.7 - player.getState().crouchAmount * 0.4;
+  pivot.y += 1.7 - player.getState().crouchAmount * 0.4 - player.getState().slideAmount * 0.3;
   camera.position.copy(pivot).addScaledVector(look, -(4.2 - aim * 2.2));
   camera.position.y = Math.max(0.3, camera.position.y);
   aimPoint.copy(pivot).addScaledVector(look, 12);
   camera.lookAt(aimPoint);
+  camera.rotateZ(player.getState().slideAmount * 0.035);
   const fov = 65 - aim * 15;
   if (Math.abs(camera.fov - fov) > 0.05) {
     camera.fov = fov;

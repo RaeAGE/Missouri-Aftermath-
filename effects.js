@@ -98,6 +98,25 @@ export function createEffects(scene) {
     } else tone('sine', 420, 140, 0.45, 0.08);
   }
 
+  // Three filtered clicks: magazine out, magazine in, then the slide.
+  function reloadSound() {
+    unlock();
+    if (!audio || audio.state !== 'running') return;
+    for (let i = 0; i < 3; i++) {
+      const t = audio.currentTime + (i === 0 ? 0.05 : i === 1 ? 0.75 : 1.18);
+      const click = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain();
+      click.buffer = noise;
+      filter.type = 'bandpass';
+      filter.frequency.value = i === 2 ? 2600 : 1500;
+      filter.Q.value = 3;
+      gain.gain.setValueAtTime(0.7, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + (i === 2 ? 0.11 : 0.05));
+      click.connect(filter).connect(gain).connect(out);
+      click.start(t);
+      click.stop(t + 0.13);
+    }
+  }
+
   // `mark` leaves a bullet mark: off for targets, which move.
   function impact(point, normal, mark = true) {
     flat.setFromUnitVectors(Z, normal);
@@ -189,5 +208,5 @@ export function createEffects(scene) {
     }
   }
 
-  return { tracer, impact, popup, hitSound, shot, update };
+  return { tracer, impact, popup, hitSound, reloadSound, shot, update };
 }

@@ -5,6 +5,7 @@ import { createWeapon } from './weapon.js';
 const SPEED = { walk: 5.5, sprint: 9, crouch: 2.8, aim: 3.5 };
 const JUMP_VELOCITY = 9.8, GRAVITY_UP = 28, GRAVITY_DOWN = 40;
 const COYOTE = 0.1, BUFFER = 0.12, HIP_Y = 0.93;
+const SLIDE_TIME = 0.7, SLIDE_SPEED = 13, SLIDE_COOLDOWN = 1;
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);   // frame-rate independent smoothing
@@ -128,15 +129,17 @@ export function createPlayer({ collide } = {}) {
 
   const state = {
     grounded: true, crouching: false, sprinting: false, aiming: false,
-    speed: 0, velY: 0, crouchAmount: 0,
+    speed: 0, velY: 0, crouchAmount: 0, sliding: false, slideAmount: 0,
   };
   const velocity = new THREE.Vector3();
   const wish = new THREE.Vector3();
+  const slideDir = new THREE.Vector3();
+  let slideTime = 0, slideWait = 0;
   let coyote = 0, buffer = 0, phase = 0, time = 0, air = 0, crouchWasDown = false;
 
   function move(dt, input, cameraYaw) {
     const crouchDown = input.B || input.R3;
-    if (crouchDown && !crouchWasDown) state.crouching = !state.crouching;
+    if (crouchDown && !crouchWasDown && !state.sliding && !input.slideTap) state.crouching = !state.crouching;
     crouchWasDown = crouchDown;
 
     const sin = Math.sin(cameraYaw), cos = Math.cos(cameraYaw);
@@ -144,18 +147,39 @@ export function createPlayer({ collide } = {}) {
     wish.set(cos * input.moveX - sin * input.moveY, 0, -sin * input.moveX - cos * input.moveY);
     const pushing = wish.lengthSq() > 0.01;
 
-    state.aiming = input.LT > 0.5;
-    const firing = input.RT > 0.4;
-    combat = firing || state.aiming ? 0.7 : Math.max(0, combat - dt);
+    slideWait -= dt;
+    if (input.slideTap && state.grounded && !state.sliding && slideWait <= 0 && (pushing || state.speed > 2.5)) {
+      slideDir.copy(pushing ? wish : velocity).setY(0).normalize();
+      state.sliding = true;
+      slideTime = 0;
+    }
+
+    const reloading = weapon.ammo.reloading;
+    state.aiming = input.LT > 0.5 && !reloading;
+    const firing = input.RT > 0.4 && !reloading;
+    combat = reloading ? 0 : firing || state.aiming ? 0.7 : Math.max(0, combat - dt);
     // Shift is hold-to-sprint; L3 is a stick click, so on a pad it latches until you stop.
     const latched = state.sprinting && input.mode === 'gamepad' && !state.crouching;
-    state.sprinting = pushing && !state.aiming && !firing && (input.L3 || latched);
+    state.sprinting = pushing && !state.sliding && !state.aiming && !firing && (input.L3 || latched);
     if (state.sprinting) state.crouching = false;
 
     const max = state.crouching ? SPEED.crouch : state.aiming ? SPEED.aim : state.sprinting ? SPEED.sprint : SPEED.walk;
     const k = ease(state.grounded ? 14 : 4, dt);
     velocity.x += (wish.x * max - velocity.x) * k;
     velocity.z += (wish.z * max - velocity.z) * k;
+    if (state.sliding) {
+      // Burst, then ease down to crouch speed.
+      slideTime += dt;
+      const left = Math.max(0, 1 - slideTime / SLIDE_TIME);
+      const speed = SPEED.crouch + (SLIDE_SPEED - SPEED.crouch) * left * Math.sqrt(left);
+      velocity.x = slideDir.x * speed;
+      velocity.z = slideDir.z * speed;
+      state.crouching = true;
+      if (left <= 0) {
+        state.sliding = false;
+        slideWait = SLIDE_COOLDOWN;
+      }
+    }
     group.position.x += velocity.x * dt;
     group.position.z += velocity.z * dt;
 
@@ -181,6 +205,8 @@ export function createPlayer({ collide } = {}) {
       state.velY = JUMP_VELOCITY;
       state.grounded = state.crouching = false;
       coyote = buffer = 0;
+      if (state.sliding) slideWait = SLIDE_COOLDOWN;
+      state.sliding = false;
     }
     state.speed = Math.hypot(velocity.x, velocity.z);
   }
@@ -190,13 +216,16 @@ export function createPlayer({ collide } = {}) {
     state.crouchAmount += ((state.crouching ? 1 : 0) - state.crouchAmount) * ease(14, dt);
     air += ((state.grounded ? 0 : 1) - air) * ease(16, dt);
     const c = state.crouchAmount;
-    const stride = Math.min(state.speed / SPEED.walk, 1.35);
+    state.slideAmount += ((state.sliding ? 1 : 0) - state.slideAmount) * ease(18, dt);
+    const sl = state.slideAmount;
+    hips.rotation.set(-0.38 * sl, 0, 0.16 * sl);   // lean back with a slight tilt
+    const stride = Math.min(state.speed / SPEED.walk, 1.35) * (1 - sl);
     const backwards = velocity.x * Math.sin(group.rotation.y) + velocity.z * Math.cos(group.rotation.y) < -0.5;
     phase += dt * state.speed * (state.crouching ? 2.8 : 1.9) * (backwards ? -1 : 1);
     const swing = Math.sin(phase);
     const breathe = Math.sin(time * 2.2) * (1 - Math.min(stride, 1));
 
-    hips.position.y = HIP_Y - c * 0.29 + Math.abs(Math.cos(phase)) * 0.05 * stride * (1 - air) + breathe * 0.006;
+    hips.position.y = HIP_Y - c * 0.29 - sl * 0.2 + Math.abs(Math.cos(phase)) * 0.05 * stride * (1 - air) + breathe * 0.006;
     torso.rotation.x = c * 0.4 + stride * (state.sprinting ? 0.22 : 0.06);
     torso.rotation.y = lerp(-0.35 + swing * 0.05 * stride, -0.5, raise);   // left shoulder forward
     head.rotation.y = -torso.rotation.y;
@@ -214,6 +243,9 @@ export function createPlayer({ collide } = {}) {
       kneeX = lerp(kneeX, kneeX + 1.7, c);
       leg.hip.rotation.x = lerp(hipX, leg.side < 0 ? -0.8 : -0.15, air);
       leg.knee.rotation.x = lerp(kneeX, leg.side < 0 ? 1.3 : 0.7, air);
+      // Slide: one leg leads, the other folds underneath.
+      leg.hip.rotation.x = lerp(leg.hip.rotation.x, leg.side < 0 ? -1.15 : -0.55, sl);
+      leg.knee.rotation.x = lerp(leg.knee.rotation.x, leg.side < 0 ? 0.35 : 1.9, sl);
 
       const arm = arms[i];
       arm.shoulder.rotation.x = lerp(-s * 0.75 * stride, -0.5, air);
@@ -238,10 +270,10 @@ export function createPlayer({ collide } = {}) {
     left.elbow.rotation.x = lerp(left.elbow.rotation.x, 0, raise);
 
     fired = weapon.update(dt, input.RT > 0.4 && raise > 0.6, state.aiming ? 1 : 0,
-      state.grounded ? state.speed / SPEED.walk : 0, phase, time);
+      state.grounded ? state.speed / SPEED.walk : 0, phase, time, input.reloadPressed);
 
     // Cancel the arm and torso rotations so the barrel stays true.
-    chain.copy(torso.quaternion).multiply(right.shoulder.quaternion).multiply(right.elbow.quaternion).invert();
+    chain.copy(hips.quaternion).multiply(torso.quaternion).multiply(right.shoulder.quaternion).multiply(right.elbow.quaternion).invert();
     aimQuat.setFromEuler(aimEuler.set(lerp(0.7, pitch, raise), -0.5 * (1 - raise), 0));
     weapon.root.quaternion.copy(chain).multiply(aimQuat);
   }
@@ -252,5 +284,5 @@ export function createPlayer({ collide } = {}) {
     hold(dt, input, cameraPitch);
   }
 
-  return { group, update, getState: () => state, muzzle: weapon.muzzle, hasFired: () => fired };
+  return { group, update, getState: () => state, muzzle: weapon.muzzle, ammo: weapon.ammo, hasFired: () => fired };
 }

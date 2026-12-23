@@ -21,3 +21,17 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
   background: rgba(10, 16, 28, 0.72); color: #e9fbff; font-size: 13px; line-height: 1.5;
   text-align: right; white-space: pre; font-variant-numeric: tabular-nums;
 }
+#ammo {
+  position: absolute; right: 16px; bottom: 16px; min-width: 150px; padding: 8px 14px 10px;
+  background: rgba(10, 16, 28, 0.72); color: #ece8e1; border-right: 3px solid #ff4655;
+  text-align: right; font-variant-numeric: tabular-nums;
+}
+#ammo-mag { font-size: 40px; font-weight: 700; }
+#ammo-reserve { font-size: 18px; opacity: 0.7; }
+#ammo.low #ammo-mag { color: #ff4655; }
+#ammo-status, #ammo-bar { visibility: hidden; }
+#ammo-status { font-size: 12px; letter-spacing: 0.2em; }
+#ammo-bar { height: 3px; margin-top: 4px; background: #ff4655; transform-origin: left; }
+#ammo.reloading #ammo-status, #ammo.reloading #ammo-bar { visibility: visible; }
+#ammo.reloading #ammo-bar { animation: reload 1.4s linear forwards; }
+@keyframes reload { from { transform: scaleX(0); } to { transform: scaleX(1); } }
