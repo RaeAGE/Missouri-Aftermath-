@@ -13,7 +13,8 @@ Flexible File Structure (Grow as needed)
   - index.html — page shell, importmap, error capture, HUD containers (no exports)
   - styles.css — fullscreen layout, debug HUD (no exports)
   - controls.js — exports createControls(canvas) → { state, update(), endFrame() }; state: mode, moveX, moveY, lookX, lookY, lookDX, lookDY, A, B, X, Y, L3, LT, RT, LB, RB, R3, dpadUp, dpadDown, dpadLeft, dpadRight, jumpPressed, toggleDebug, pad, lastButton
-  - main.js — entry point: renderer, scene, camera, test world, player, debug HUD, 60fps loop (no exports)
+  - player.js — exports createPlayer({ collide }?) → { group, update(dt, input, cameraYaw), getState() }; collide(position) returns floor height; getState(): grounded, crouching, sprinting, aiming, speed, velY, crouchAmount
+  - main.js — entry point: renderer, scene, camera, test world, over-shoulder camera, debug HUD, 60fps loop (no exports)
   - (Add filename.js — exports ... whenever a new file is created)
 
 60 FPS Performance & Game Quality Guardrails

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createControls } from './controls.js';
+import { createPlayer } from './player.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -59,33 +60,24 @@ const blocks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE
 blocks.castShadow = blocks.receiveShadow = true;
 scene.add(blocks);
 
-// Player capsule with a visor showing which way it faces (+Z).
-const RADIUS = 0.45;
-const player = new THREE.Group();
-const body = new THREE.Mesh(new THREE.CapsuleGeometry(RADIUS, 0.9, 4, 12), new THREE.MeshLambertMaterial({ color: 0x2f6bff }));
-body.position.y = 0.9;
-body.castShadow = true;
-const visor = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 0.2), new THREE.MeshLambertMaterial({ color: 0xffffff }));
-visor.position.set(0, 1.35, RADIUS - 0.03);
-player.add(body, visor);
-player.rotation.y = Math.PI;
-scene.add(player);
+const RADIUS = 0.35;
 
 const controls = createControls(canvas);
 const input = controls.state;
-let yaw = 0, pitch = 0.35, velY = 0;
-let coyote = 0, jumpBuffer = 0;   // grace windows so a jump press is never dropped
+let yaw = 0, pitch = 0.15, aim = 0;
 
 // Reused every frame: no allocations in the loop.
 const forward = new THREE.Vector3();
 const right = new THREE.Vector3();
-const move = new THREE.Vector3();
-const target = new THREE.Vector3();
+const look = new THREE.Vector3();
+const pivot = new THREE.Vector3();
+const aimPoint = new THREE.Vector3();
 
 // Push the player out of any block it overlaps; returns the floor height underneath.
-function collide() {
+function collide(pos) {
   let floor = 0;
-  const pos = player.position;
+  pos.x = THREE.MathUtils.clamp(pos.x, -HALF + 1, HALF - 1);
+  pos.z = THREE.MathUtils.clamp(pos.z, -HALF + 1, HALF - 1);
   for (let i = 0; i < BLOCKS.length; i++) {
     const b = BLOCKS[i];
     const hw = b[2] / 2, h = b[3], hd = b[4] / 2;
@@ -99,48 +91,34 @@ function collide() {
   return floor;
 }
 
-function update(dt) {
-  yaw -= input.lookX * 2.8 * dt + input.lookDX * 0.0025;
-  pitch = THREE.MathUtils.clamp(pitch + input.lookY * 1.8 * dt + input.lookDY * 0.0022, -0.1, 1.2);
+const player = createPlayer({ collide });
+scene.add(player.group);
 
+function update(dt) {
+  const sensitivity = 1 - aim * 0.45;
+  yaw -= (input.lookX * 2.8 * dt + input.lookDX * 0.0025) * sensitivity;
+  pitch = THREE.MathUtils.clamp(pitch + (input.lookY * 1.8 * dt + input.lookDY * 0.0022) * sensitivity, -0.6, 1.2);
+  player.update(dt, input, yaw);
+
+  // Over-the-shoulder camera: behind and right; LT glides closer and narrows the view.
+  aim += (input.LT - aim) * (1 - Math.exp(-12 * dt));
   forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
   right.set(-forward.z, 0, forward.x);
-  move.set(0, 0, 0).addScaledVector(forward, input.moveY).addScaledVector(right, input.moveX);
-  const speed = input.L3 ? 10 : 6;
-  player.position.addScaledVector(move, speed * dt);
-  player.position.x = THREE.MathUtils.clamp(player.position.x, -HALF + 1, HALF - 1);
-  player.position.z = THREE.MathUtils.clamp(player.position.z, -HALF + 1, HALF - 1);
-
-  if (move.lengthSq() > 0.01) {
-    const want = Math.atan2(move.x, move.z);
-    const diff = Math.atan2(Math.sin(want - player.rotation.y), Math.cos(want - player.rotation.y));
-    player.rotation.y += diff * Math.min(1, dt * 14);
+  look.set(forward.x * Math.cos(pitch), -Math.sin(pitch), forward.z * Math.cos(pitch));
+  pivot.copy(player.group.position).addScaledVector(right, 0.8 - aim * 0.15);
+  pivot.y += 1.7 - player.getState().crouchAmount * 0.4;
+  camera.position.copy(pivot).addScaledVector(look, -(4.2 - aim * 2.2));
+  camera.position.y = Math.max(0.3, camera.position.y);
+  aimPoint.copy(pivot).addScaledVector(look, 12);
+  camera.lookAt(aimPoint);
+  const fov = 65 - aim * 15;
+  if (Math.abs(camera.fov - fov) > 0.05) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
   }
 
-  velY -= 24 * dt;
-  player.position.y += velY * dt;
-  const floor = collide();
-  const grounded = player.position.y <= floor && velY <= 0;
-  if (grounded) {
-    player.position.y = floor;
-    velY = 0;
-  }
-  coyote = grounded ? 0.1 : coyote - dt;
-  jumpBuffer = input.jumpPressed ? 0.12 : jumpBuffer - dt;
-  if (jumpBuffer > 0 && coyote > 0) {
-    velY = 9;
-    coyote = jumpBuffer = 0;
-  }
-
-  // Third-person camera; LT pulls in closer.
-  const dist = 8 - input.LT * 3.5;
-  target.copy(player.position); target.y += 1.4;
-  camera.position.copy(target).addScaledVector(forward, -Math.cos(pitch) * dist);
-  camera.position.y = Math.max(0.3, camera.position.y + Math.sin(pitch) * dist);
-  camera.lookAt(target);
-
-  sun.target.position.copy(player.position);
-  sun.position.copy(player.position).add(SUN_OFFSET);
+  sun.target.position.copy(player.group.position);
+  sun.position.copy(player.group.position).add(SUN_OFFSET);
 }
 
 // Debug HUD
