@@ -1,10 +1,9 @@
 // Universal input: Xbox gamepad (primary) and keyboard/mouse.
 // Gamepad and keyboard/mouse are merged every frame; `mode` is only a label for the HUD.
-const DEADZONE = 0.15;
 const CURVE = 1.6;          // >1 gives finer control near the centre
 const DOUBLE_TAP = 300;     // ms
 const BUTTONS = {
-  A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, L3: 10, R3: 11,
+  A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, L3: 10, R3: 11,
   dpadUp: 12, dpadDown: 13, dpadLeft: 14, dpadRight: 15,
 };
 // Digital inputs that map one-to-one from a pad button (triggers are analogue).
@@ -22,6 +21,8 @@ export function createControls(canvas) {
     jumpPressed: false,       // true for one frame per A / Space press
     slideTap: false,          // true for one frame on a quick double-tap of B / C
     reloadPressed: false,     // true for one frame per X / R press
+    menuPressed: false,       // true for one frame per Menu / Start or P press
+    confirmPressed: false,    // true for one frame per A or Enter press
     toggleDebug: false,
     pad: null,                // active Gamepad, for the debug readout
     lastButton: -1,
@@ -33,6 +34,7 @@ export function createControls(canvas) {
   const centred = [false, false];   // fallback axes 4/5 seen at rest (triggers rest at -1)
   let hatSeenAtRest = false;
   let bWasDown = false, lastBTap = -Infinity, reloadWasDown = false;
+  let deadzone = 0.15, menuWasDown = false, menuQueued = false, enterQueued = false;
   let activeIndex = -1, spaceQueued = false, aWasDown = false, viewWasDown = false;
 
   // Xbox Edge: hand the gamepad to the page instead of the browser's virtual cursor.
@@ -43,6 +45,8 @@ export function createControls(canvas) {
     if ((e.key && e.key.startsWith('Gamepad')) || (e.keyCode >= 195 && e.keyCode <= 218)) { e.preventDefault(); return; }
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     if (e.code === 'Space' && !e.repeat) spaceQueued = true;
+    if (e.code === 'KeyP' && !e.repeat) menuQueued = true;
+    if (e.code === 'Enter' && !e.repeat) enterQueued = true;
     if (e.code === 'Backquote' && !e.repeat) state.toggleDebug = true;
     keys[e.code] = true;
     state.mode = 'keyboard/mouse';
@@ -50,7 +54,7 @@ export function createControls(canvas) {
   addEventListener('keyup', (e) => { keys[e.code] = false; });
   addEventListener('blur', () => {
     for (const k in keys) keys[k] = false;
-    mouse.left = mouse.right = spaceQueued = false;
+    mouse.left = mouse.right = spaceQueued = menuQueued = enterQueued = false;
   });
 
   canvas.addEventListener('mousedown', (e) => {
@@ -77,8 +81,8 @@ export function createControls(canvas) {
   // Radial deadzone, rescaled so output starts at 0, then a response curve.
   function shape(out, x, y) {
     const len = Math.hypot(x, y);
-    if (len < DEADZONE) { out.x = out.y = 0; return; }
-    const scaled = Math.pow(Math.min((len - DEADZONE) / (1 - DEADZONE), 1), CURVE) / len;
+    if (len < deadzone) { out.x = out.y = 0; return; }
+    const scaled = Math.pow(Math.min((len - deadzone) / (1 - deadzone), 1), CURVE) / len;
     out.x = x * scaled; out.y = y * scaled;
   }
 
@@ -96,8 +100,8 @@ export function createControls(canvas) {
   function hasInput(pad) {
     for (let i = 0; i < pad.buttons.length; i++) if (down(pad, i)) return true;
     if (readHat(pad) >= 0) return true;
-    return Math.hypot(pad.axes[0] || 0, pad.axes[1] || 0) > DEADZONE ||
-      Math.hypot(pad.axes[2] || 0, pad.axes[3] || 0) > DEADZONE;
+    return Math.hypot(pad.axes[0] || 0, pad.axes[1] || 0) > deadzone ||
+      Math.hypot(pad.axes[2] || 0, pad.axes[3] || 0) > deadzone;
   }
 
   // Fresh snapshot each frame: prefer the pad being used, else keep the last one.
@@ -118,8 +122,8 @@ export function createControls(canvas) {
     shape(moveStick, pad.axes[0] || 0, pad.axes[1] || 0);
     shape(lookStick, pad.axes[2] || 0, pad.axes[3] || 0);
     const x = pad.axes[4] || 0, y = pad.axes[5] || 0;
-    if (Math.abs(x) < DEADZONE) centred[0] = true;
-    if (Math.abs(y) < DEADZONE) centred[1] = true;
+    if (Math.abs(x) < deadzone) centred[0] = true;
+    if (Math.abs(y) < deadzone) centred[1] = true;
     if (!lookStick.x && !lookStick.y) shape(lookStick, centred[0] ? x : 0, centred[1] ? y : 0);
   }
 
@@ -141,7 +145,7 @@ export function createControls(canvas) {
     state.dpadLeft = !!keys.ArrowLeft; state.dpadRight = !!keys.ArrowRight;
     state.LT = mouse.right ? 1 : 0; state.RT = mouse.left ? 1 : 0;
 
-    let padA = false, viewDown = false;
+    let padA = false, viewDown = false, menuDown = false;
     if (pad) {
       if (hasInput(pad)) state.mode = 'gamepad';
       readSticks(pad);
@@ -150,6 +154,7 @@ export function createControls(canvas) {
       for (let i = 0; i < pad.buttons.length; i++) if (down(pad, i)) state.lastButton = i;
       padA = down(pad, BUTTONS.A);
       viewDown = down(pad, BUTTONS.VIEW);
+      menuDown = down(pad, BUTTONS.MENU);
       for (let i = 0; i < DIGITAL.length; i++) {
         const name = DIGITAL[i];
         state[name] = state[name] || down(pad, BUTTONS[name]);
@@ -165,8 +170,12 @@ export function createControls(canvas) {
       state.RT = Math.max(state.RT, value(pad, BUTTONS.RT));
     }
     state.jumpPressed = spaceQueued || (padA && !aWasDown);
-    spaceQueued = false;
+    state.confirmPressed = enterQueued || (padA && !aWasDown);
+    spaceQueued = enterQueued = false;
     aWasDown = padA;
+    state.menuPressed = menuQueued || (menuDown && !menuWasDown);
+    menuQueued = false;
+    menuWasDown = menuDown;
 
     const now = performance.now();
     state.slideTap = false;
@@ -184,5 +193,7 @@ export function createControls(canvas) {
 
   function endFrame() { state.lookDX = state.lookDY = 0; state.toggleDebug = false; }
 
-  return { state, update, endFrame };
+  const setDeadzone = (v) => { deadzone = v; };
+
+  return { state, update, endFrame, setDeadzone };
 }

@@ -1,0 +1,88 @@
+// Settings menu: D-pad / arrows to select and adjust, saved to localStorage.
+const KEY = 'missouri-aftermath-settings';
+const DEFAULTS = { look: 1, ads: 0.55, deadzone: 0.15, mouse: 1, invertY: 0 };
+const times = (v) => `${v.toFixed(2)}×`;
+const ROWS = [
+  { key: 'look', name: 'Look Sensitivity', min: 0.3, max: 2.5, step: 0.1, format: times },
+  { key: 'ads', name: 'ADS Multiplier', min: 0.2, max: 1.2, step: 0.05, format: times },
+  { key: 'deadzone', name: 'Radial Deadzone', min: 0.05, max: 0.4, step: 0.01, format: (v) => `${Math.round(v * 100)}%` },
+  { key: 'mouse', name: 'Mouse Sensitivity', min: 0.2, max: 3, step: 0.1, format: times },
+  { key: 'invertY', name: 'Invert Y', min: 0, max: 1, step: 1, format: (v) => (v ? 'On' : 'Off') },
+  { name: 'Reset to Defaults' },
+];
+const REPEAT_DELAY = 0.4, REPEAT = 0.1;
+
+export function createSettings(root, onChange) {
+  const values = { ...DEFAULTS };
+  const clamp = (row, v) => Math.round(Math.min(row.max, Math.max(row.min, v)) * 100) / 100;
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY)) || {};
+    for (const row of ROWS) if (row.key && Number.isFinite(saved[row.key])) values[row.key] = clamp(row, saved[row.key]);
+  } catch { /* storage blocked or corrupt: keep defaults */ }
+
+  const add = (parent, className, text = '') => {
+    const el = document.createElement('div');
+    el.className = className;
+    el.textContent = text;
+    parent.appendChild(el);
+    return el;
+  };
+  add(root, 'settings-title', 'SETTINGS');
+  const rows = ROWS.map((row) => {
+    const el = add(root, 'settings-row');
+    add(el, 'settings-name', row.name);
+    return { el, value: add(el, 'settings-value') };
+  });
+  add(root, 'settings-help', 'D-Pad select / adjust · A reset · B or Menu close (keys: arrows, Enter, P)');
+
+  let open = false, waitRelease = false, selected = 0, held = 0, wait = 0;
+
+  function render() {
+    for (let i = 0; i < ROWS.length; i++) {
+      rows[i].el.classList.toggle('selected', i === selected);
+      if (ROWS[i].key) rows[i].value.textContent = `‹ ${ROWS[i].format(values[ROWS[i].key])} ›`;
+    }
+  }
+
+  function changed() {
+    try { localStorage.setItem(KEY, JSON.stringify(values)); } catch { /* not saved */ }
+    onChange(values);
+    render();
+  }
+
+  // Returns true while game input should be ignored.
+  function update(input, dt) {
+    if (input.menuPressed) {
+      open = !open;
+      root.classList.toggle('open', open);
+      if (open) { document.exitPointerLock?.(); held = 0; render(); }
+    } else if (open && input.B) {
+      open = false;
+      root.classList.remove('open');
+    }
+    if (open) waitRelease = true;
+    // Stay blocked after closing until B is let go, so it can't also toggle crouch.
+    else if (waitRelease && !input.B) waitRelease = false;
+    if (!open) return waitRelease;
+
+    const dir = input.dpadUp ? 1 : input.dpadDown ? 2 : input.dpadLeft ? 3 : input.dpadRight ? 4 : 0;
+    let step = 0;
+    if (dir !== held) { held = dir; wait = REPEAT_DELAY; step = dir; }
+    else if (dir && (wait -= dt) <= 0) { wait = REPEAT; step = dir; }
+
+    const row = ROWS[selected];
+    if (step === 1 || step === 2) {
+      selected = (selected + (step === 1 ? ROWS.length - 1 : 1)) % ROWS.length;
+      render();
+    } else if (step && row.key) {
+      const next = clamp(row, values[row.key] + (step === 4 ? row.step : -row.step));
+      if (next !== values[row.key]) { values[row.key] = next; changed(); }
+    }
+    if (input.confirmPressed && !ROWS[selected].key) { Object.assign(values, DEFAULTS); changed(); }
+    return true;
+  }
+
+  onChange(values);
+  render();
+  return { values, update };
+}

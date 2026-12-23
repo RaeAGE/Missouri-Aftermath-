@@ -35,3 +35,13 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
 #ammo.reloading #ammo-status, #ammo.reloading #ammo-bar { visibility: visible; }
 #ammo.reloading #ammo-bar { animation: reload 1.4s linear forwards; }
 @keyframes reload { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+#settings {
+  display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(440px, 92%); padding: 18px 20px; background: rgba(10, 16, 28, 0.92); color: #ece8e1;
+  border-top: 3px solid #ff4655; font-size: 15px;
+}
+#settings.open { display: block; }
+.settings-title { font-size: 20px; letter-spacing: 0.25em; margin-bottom: 10px; }
+.settings-row { display: flex; justify-content: space-between; padding: 8px 10px; }
+.settings-row.selected { background: #ff4655; color: #fff; }
+.settings-help { margin-top: 10px; font-size: 11px; opacity: 0.65; }

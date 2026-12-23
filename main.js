@@ -4,6 +4,7 @@ import { createPlayer } from './player.js';
 import { createWorld } from './world.js';
 import { createEffects } from './effects.js';
 import { createTargets } from './targets.js';
+import { createSettings } from './settings.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -49,6 +50,12 @@ showScore();
 
 const controls = createControls(canvas);
 const input = controls.state;
+const settings = createSettings(document.getElementById('settings'), (v) => controls.setDeadzone(v.deadzone));
+// What the game sees while the menu is open: nothing held.
+const idle = {
+  mode: 'gamepad', moveX: 0, moveY: 0, lookX: 0, lookY: 0, lookDX: 0, lookDY: 0, LT: 0, RT: 0,
+  B: false, L3: false, jumpPressed: false, slideTap: false, reloadPressed: false,
+};
 let yaw = 0, pitch = 0.15, aim = 0, shake = 0, clock = 0;
 const RANGE = 120;
 
@@ -65,15 +72,19 @@ const player = createPlayer({ collide: world.collide });
 scene.add(player.group);
 
 function update(dt) {
-  const sensitivity = 1 - aim * 0.45;
-  yaw -= (input.lookX * 2.8 * dt + input.lookDX * 0.0025) * sensitivity;
-  pitch = THREE.MathUtils.clamp(pitch + (input.lookY * 1.8 * dt + input.lookDY * 0.0022) * sensitivity, -0.6, 1.2);
-  player.update(dt, input, yaw, pitch);
+  const game = settings.update(input, dt) ? idle : input;
+  idle.mode = input.mode;
+  const { look: stickSpeed, mouse: mouseSpeed, ads, invertY } = settings.values;
+  const sensitivity = 1 - aim * (1 - ads), flip = invertY ? -1 : 1;
+  yaw -= (game.lookX * 2.8 * stickSpeed * dt + game.lookDX * 0.0025 * mouseSpeed) * sensitivity;
+  const tip = game.lookY * 1.8 * stickSpeed * dt + game.lookDY * 0.0022 * mouseSpeed;
+  pitch = THREE.MathUtils.clamp(pitch + tip * flip * sensitivity, -0.6, 1.2);
+  player.update(dt, game, yaw, pitch);
 
   updateAmmo();
 
   // Over-the-shoulder camera: behind and right; LT glides closer and narrows the view.
-  aim += ((player.ammo.reloading ? 0 : input.LT) - aim) * (1 - Math.exp(-12 * dt));
+  aim += ((player.ammo.reloading ? 0 : game.LT) - aim) * (1 - Math.exp(-12 * dt));
   forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
   right.set(-forward.z, 0, forward.x);
   look.set(forward.x * Math.cos(pitch), -Math.sin(pitch), forward.z * Math.cos(pitch));

@@ -138,7 +138,7 @@ export function createPlayer({ collide } = {}) {
   let coyote = 0, buffer = 0, phase = 0, time = 0, air = 0, crouchWasDown = false;
 
   function move(dt, input, cameraYaw) {
-    const crouchDown = input.B || input.R3;
+    const crouchDown = input.B;
     if (crouchDown && !crouchWasDown && !state.sliding && !input.slideTap) state.crouching = !state.crouching;
     crouchWasDown = crouchDown;
 
@@ -176,7 +176,7 @@ export function createPlayer({ collide } = {}) {
       velocity.z = slideDir.z * speed;
       state.crouching = true;
       if (left <= 0) {
-        state.sliding = false;
+        state.sliding = state.crouching = false;   // stand straight back up
         slideWait = SLIDE_COOLDOWN;
       }
     }
