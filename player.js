@@ -1,4 +1,4 @@
-// Stylized low-poly woman: procedural model, Fortnite-style movement and pose animation.
+// Stylized woman: procedural model, Fortnite-style movement and pose animation.
 import * as THREE from 'three';
 
 const SPEED = { walk: 5.5, sprint: 9, crouch: 2.8, aim: 3.5 };
@@ -9,17 +9,26 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);   // frame-rate independent smoothing
 
 function buildModel() {
-  const mat = (color) => new THREE.MeshLambertMaterial({ color });
-  const skin = mat(0xf0b992), hair = mat(0x8a4b22), jacket = mat(0xc8323c), shirt = mat(0xf4f1e8);
-  const jeans = mat(0x34578c), boots = mat(0x4a2f1f), dark = mat(0x2b1d16);
+  // Roughness contrast: matte cotton and denim against satin leather and hair.
+  const mat = (color, roughness, extra) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
+  const skin = mat(0xeeb28c, 0.65), hair = mat(0x8a4a20, 0.42), jacket = mat(0xb92f3b, 0.4, { side: THREE.DoubleSide });
+  const tank = mat(0xf5f1e6, 0.9), jeans = mat(0x35598f, 0.92), leather = mat(0x5a3521, 0.48);
+  const dark = mat(0x24170f, 0.6), lips = mat(0xc4606a, 0.45), gold = mat(0xe0b24a, 0.3, { metalness: 0.45 });
 
-  function box(parent, material, w, h, d, x, y, z) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  const ball = new THREE.SphereGeometry(1, 16, 12);
+  const tube = (top, bottom, length) => new THREE.CylinderGeometry(top, bottom, length, 12);
+  const lathe = (profile, start = 0, length = Math.PI * 2) =>
+    new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 20, start, length);
+
+  function part(parent, geometry, material, x, y, z, sx = 1, sy = 1, sz = 1) {
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(x, y, z);
+    mesh.scale.set(sx, sy, sz);
     mesh.castShadow = true;
     parent.add(mesh);
     return mesh;
   }
+  const orb = (parent, material, x, y, z, rx, ry = rx, rz = rx) => part(parent, ball, material, x, y, z, rx, ry, rz);
   function pivot(parent, x, y, z) {
     const g = new THREE.Group();
     g.position.set(x, y, z);
@@ -29,43 +38,58 @@ function buildModel() {
 
   const group = new THREE.Group();
   const hips = pivot(group, 0, HIP_Y, 0);
-  box(hips, jeans, 0.36, 0.18, 0.22, 0, 0.02, 0);
-  box(hips, dark, 0.37, 0.05, 0.23, 0, 0.11, 0);
+  orb(hips, jeans, 0, 0, 0, 0.175, 0.125, 0.125);
+  part(hips, tube(0.152, 0.17, 0.055), leather, 0, 0.09, 0, 1, 1, 0.72);
+  part(hips, new THREE.BoxGeometry(0.06, 0.045, 0.015), gold, 0, 0.09, 0.12);
 
   const torso = pivot(hips, 0, 0.12, 0);
-  box(torso, shirt, 0.3, 0.2, 0.2, 0, 0.1, 0);
-  box(torso, jacket, 0.42, 0.34, 0.25, 0, 0.34, 0);
-  box(torso, shirt, 0.1, 0.3, 0.02, 0, 0.34, 0.127);
-  box(torso, skin, 0.11, 0.09, 0.11, 0, 0.55, 0);
+  part(torso, lathe([[0.152, -0.03], [0.122, 0.1], [0.14, 0.24], [0.168, 0.35], [0.16, 0.44], [0.11, 0.5], [0.04, 0.53]]), tank, 0, 0, 0, 1, 1, 0.68);
+  // Cropped jacket, open down the front (the lathe seam faces +Z).
+  part(torso, lathe([[0.15, 0.15], [0.158, 0.23], [0.184, 0.35], [0.182, 0.45], [0.13, 0.51], [0.065, 0.545]], 0.55, Math.PI * 2 - 1.1), jacket, 0, 0, 0, 1, 1, 0.72);
+  part(torso, tube(0.048, 0.056, 0.11), skin, 0, 0.555, 0);
 
   const head = pivot(torso, 0, 0.6, 0);
-  box(head, skin, 0.27, 0.28, 0.26, 0, 0.13, 0);
-  box(head, hair, 0.3, 0.09, 0.29, 0, 0.29, -0.005);
-  box(head, hair, 0.3, 0.24, 0.08, 0, 0.16, -0.13);
-  box(head, hair, 0.04, 0.2, 0.16, -0.145, 0.16, -0.03);
-  box(head, hair, 0.04, 0.2, 0.16, 0.145, 0.16, -0.03);
-  for (const x of [-0.065, 0.065]) box(head, dark, 0.045, 0.035, 0.012, x, 0.15, 0.132);
-  box(head, jacket, 0.08, 0.02, 0.012, 0, 0.055, 0.132);
-  const ponytail = pivot(head, 0, 0.24, -0.17);
-  box(ponytail, dark, 0.1, 0.05, 0.08, 0, 0, 0);
-  box(ponytail, hair, 0.13, 0.22, 0.11, 0, -0.11, -0.05);
-  box(ponytail, hair, 0.09, 0.18, 0.08, 0, -0.29, -0.06);
+  orb(head, skin, 0, 0.125, 0, 0.128, 0.148, 0.132);
+  for (const x of [-0.047, 0.047]) {
+    orb(head, dark, x, 0.135, 0.123, 0.017, 0.013, 0.008);
+    part(head, new THREE.BoxGeometry(0.045, 0.01, 0.012), hair, x, 0.17, 0.124);
+  }
+  orb(head, skin, 0, 0.1, 0.13, 0.015, 0.022, 0.018);
+  orb(head, lips, 0, 0.055, 0.118, 0.033, 0.012, 0.012);
+  // Sculpted hair: tilted crown cap, back volume, side locks and a swept fringe.
+  part(head, new THREE.SphereGeometry(0.148, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), hair, 0, 0.145, -0.005).rotation.x = -0.45;
+  orb(head, hair, 0, 0.135, -0.045, 0.138, 0.13, 0.115);
+  const lock = new THREE.CapsuleGeometry(0.024, 0.12, 4, 8);
+  for (const side of [-1, 1]) part(head, lock, hair, side * 0.128, 0.11, 0.025).rotation.z = side * 0.08;
+  orb(head, hair, 0.045, 0.238, 0.09, 0.095, 0.035, 0.05).rotation.z = -0.3;
+
+  const ponytail = pivot(head, 0, 0.225, -0.14);
+  part(ponytail, new THREE.TorusGeometry(0.038, 0.016, 8, 14), jacket, 0, 0, -0.02);
+  const tail = lathe([[0.001, -0.42], [0.028, -0.36], [0.062, -0.24], [0.072, -0.13], [0.05, -0.03], [0.001, 0.025]]);
+  part(ponytail, tail, hair, 0, -0.01, -0.055, 1, 1, 0.75).rotation.x = 0.12;
 
   function arm(side) {
-    const shoulder = pivot(torso, side * 0.27, 0.46, 0);
-    box(shoulder, jacket, 0.12, 0.3, 0.14, 0, -0.12, 0);
+    const shoulder = pivot(torso, side * 0.222, 0.45, 0);
+    orb(shoulder, jacket, 0, 0, 0, 0.07);
+    part(shoulder, tube(0.064, 0.048, 0.27), jacket, 0, -0.135, 0);
     const elbow = pivot(shoulder, 0, -0.27, 0);
-    box(elbow, jacket, 0.1, 0.2, 0.11, 0, -0.09, 0);
-    box(elbow, skin, 0.08, 0.11, 0.09, 0, -0.245, 0);
+    orb(elbow, jacket, 0, 0, 0, 0.049);
+    part(elbow, tube(0.049, 0.04, 0.17), jacket, 0, -0.085, 0);
+    part(elbow, tube(0.044, 0.044, 0.03), leather, 0, -0.175, 0);
+    part(elbow, tube(0.034, 0.028, 0.05), skin, 0, -0.205, 0);
+    orb(elbow, skin, 0, -0.262, 0.004, 0.032, 0.055, 0.04);
     return { shoulder, elbow, side };
   }
   function leg(side) {
-    const hip = pivot(hips, side * 0.1, 0, 0);
-    box(hip, jeans, 0.15, 0.45, 0.17, 0, -0.21, 0);
+    const hip = pivot(hips, side * 0.095, 0, 0);
+    part(hip, tube(0.09, 0.062, 0.43), jeans, 0, -0.215, 0);
     const knee = pivot(hip, 0, -0.43, 0);
-    box(knee, jeans, 0.13, 0.28, 0.14, 0, -0.13, 0);
-    box(knee, boots, 0.16, 0.24, 0.18, 0, -0.37, 0);
-    box(knee, boots, 0.16, 0.1, 0.12, 0, -0.44, 0.12);
+    orb(knee, jeans, 0, 0, 0, 0.063);
+    part(knee, tube(0.063, 0.05, 0.25), jeans, 0, -0.125, 0);
+    part(knee, tube(0.074, 0.06, 0.22), leather, 0, -0.345, 0);
+    part(knee, tube(0.082, 0.082, 0.035), dark, 0, -0.245, 0);
+    orb(knee, leather, 0, -0.437, 0.05, 0.072, 0.055, 0.135);
+    part(knee, new THREE.BoxGeometry(0.13, 0.03, 0.24), dark, 0, -0.482, 0.045);
     return { hip, knee, side };
   }
 
