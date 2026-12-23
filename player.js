@@ -198,8 +198,8 @@ export function createPlayer({ collide } = {}) {
 
     hips.position.y = HIP_Y - c * 0.29 + Math.abs(Math.cos(phase)) * 0.05 * stride * (1 - air) + breathe * 0.006;
     torso.rotation.x = c * 0.4 + stride * (state.sprinting ? 0.22 : 0.06);
-    torso.rotation.y = lerp(swing * 0.1 * stride, -0.5, raise);   // left shoulder forward when raised
-    head.rotation.y = 0.5 * raise;
+    torso.rotation.y = lerp(-0.35 + swing * 0.05 * stride, -0.5, raise);   // left shoulder forward
+    head.rotation.y = -torso.rotation.y;
     torso.scale.y = 1 + breathe * 0.012;
     head.rotation.x = -torso.rotation.x * 0.7;
     lock.rotation.x = stride * 0.22 + air * 0.2 + Math.sin(phase * 2) * 0.06 * stride;
@@ -222,25 +222,27 @@ export function createPlayer({ collide } = {}) {
     }
   }
 
-  // Blend the arms into a two-handed hold, then point the rifle where the camera looks.
+  // Low-ready by default (muzzle down at her side), raised to the shoulder to aim or fire.
   function hold(dt, input, pitch) {
-    raise += ((combat > 0 ? 1 : 0) - raise) * ease(28, dt);
+    raise += ((combat > 0 ? 1 : 0) - raise) * ease(18, dt);
     const [right, left] = arms;
     const look = pitch * raise;
-    // The right arm always carries the rifle; the left only joins when it is raised.
-    right.shoulder.rotation.x = lerp(right.shoulder.rotation.x * 0.3 - 0.15, -0.9 + look * 0.8, raise);
-    right.shoulder.rotation.z = lerp(-0.28, 0.05, raise);
-    right.elbow.rotation.x = lerp(-0.7, -1.05, raise);
-    left.shoulder.rotation.x = lerp(left.shoulder.rotation.x, -1.45 + look * 0.8, raise);
-    left.shoulder.rotation.z = lerp(left.shoulder.rotation.z, -0.42, raise);
-    left.elbow.rotation.x = lerp(left.elbow.rotation.x, -0.05, raise);
+    // Running adds a light bob to both arms; it fades out as the rifle comes up.
+    const bob = Math.sin(phase * 2) * 0.06 * Math.min(state.speed / SPEED.walk, 1.3) * (1 - raise) * (1 - air);
+    // Low-ready is carried in the right hand at her side; the left swings, then joins to aim.
+    right.shoulder.rotation.x = lerp(-0.15 + bob, -0.9 + look * 0.8, raise);
+    right.shoulder.rotation.z = lerp(-0.25, 0.35, raise);
+    right.elbow.rotation.x = lerp(-0.9, -1.2, raise);
+    left.shoulder.rotation.x = lerp(left.shoulder.rotation.x * 0.6, -1.5 + look * 0.8, raise);
+    left.shoulder.rotation.z = lerp(left.shoulder.rotation.z, -0.3, raise);
+    left.elbow.rotation.x = lerp(left.elbow.rotation.x, 0, raise);
 
     fired = weapon.update(dt, input.RT > 0.4 && raise > 0.6, state.aiming ? 1 : 0,
       state.grounded ? state.speed / SPEED.walk : 0, phase, time);
 
     // Cancel the arm and torso rotations so the barrel stays true.
     chain.copy(torso.quaternion).multiply(right.shoulder.quaternion).multiply(right.elbow.quaternion).invert();
-    aimQuat.setFromEuler(aimEuler.set(lerp(0.55, pitch, raise), -0.45 * (1 - raise), 0));
+    aimQuat.setFromEuler(aimEuler.set(lerp(0.7, pitch, raise), -0.5 * (1 - raise), 0));
     weapon.root.quaternion.copy(chain).multiply(aimQuat);
   }
 

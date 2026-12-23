@@ -3,10 +3,10 @@ import * as THREE from 'three';
 
 const HEALTH = 100, BODY_DAMAGE = 34, HEAD_DAMAGE = 100, RESPAWN = 2.5, FLASH = 0.14;
 
-// [x, floor y, z] — some stand on the tops of the world's blocks.
+// [x, floor y, z] — a staggered row in the open, 9 to 25 units ahead of spawn (which faces -Z).
 const SPOTS = [
-  [-3, 0, -11], [3.5, 0, -13], [6, 2, -6], [-7, 4, -9],
-  [0, 3, -16], [-13, 0, -19], [9, 0, -25], [0, 0, -34],
+  [2.5, 0, -9], [-4, 0, -10], [-1.5, 0, -13], [4.5, 0, -14],
+  [-7.5, 0, -18], [6.5, 0, -19], [-9, 0, -23], [8, 0, -23],
 ];
 
 export function createTargets(scene) {
