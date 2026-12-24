@@ -7,8 +7,8 @@ import { createHealth } from './health.js';
 const SPEED = { walk: 5.5, sprint: 9, crouch: 2.8, aim: 3.5 };
 const JUMP_VELOCITY = 9.8, GRAVITY_UP = 28, GRAVITY_DOWN = 40;
 const COYOTE = 0.1, BUFFER = 0.12;
-const SLIDE_SPEED = 17.5, SLIDE_CRUISE = 13, SLIDE_COOLDOWN = 0.4, EXIT = 0.35;
-const STAMINA = 100, DRAIN = 38, REST = 0.8, RECOVER = 28, READY = 20;
+const SLIDE_SPEED = 14.5, SLIDE_CRUISE = 6, FRICTION = 2.2, SLIDE_COOLDOWN = 0.4, EXIT = 0.35;
+const STAMINA = 100, DRAIN = 82, REST = 1.2, RECOVER = 22, READY = 30;
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);   // frame-rate independent smoothing
@@ -38,7 +38,7 @@ export function createPlayer({ collide } = {}) {
   const velocity = new THREE.Vector3();
   const wish = new THREE.Vector3();
   const slideDir = new THREE.Vector3();
-  let slideTime = 0, slideWait = 0, rest = 0, armed = false, held = false, exit = 0;
+  let slideTime = 0, slideWait = 0, rest = 0, armed = false, exit = 0;
   let coyote = 0, buffer = 0, phase = 0, time = 0, air = 0, crouchWasDown = false;
 
   function move(dt, input, cameraYaw) {
@@ -56,13 +56,13 @@ export function createPlayer({ collide } = {}) {
       if (state.crouching || !moving) state.crouching = !state.crouching;
       else armed = true;
     }
-    if (!down) armed = held = false;
+    if (!down) armed = false;
     slideWait -= dt;
     if (armed && moving && state.grounded && !state.sliding) {
       armed = false;
       if (slideWait <= 0 && state.stamina >= READY) {
         slideDir.copy(pushing ? wish : velocity).setY(0).normalize();
-        state.sliding = held = true;
+        state.sliding = true;
         slideTime = 0;
       }
     }
@@ -82,10 +82,10 @@ export function createPlayer({ collide } = {}) {
     velocity.x += (wish.x * max - velocity.x) * k;
     velocity.z += (wish.z * max - velocity.z) * k;
     if (state.sliding) {
-      // Explosive burst, then light friction while B is held and stamina lasts.
+      // Punchy burst that bleeds off with friction as the stamina burns down.
       slideTime += dt;
       state.stamina = Math.max(0, state.stamina - DRAIN * dt);
-      const speed = SLIDE_CRUISE + (SLIDE_SPEED - SLIDE_CRUISE) * Math.exp(-1.1 * slideTime);
+      const speed = SLIDE_CRUISE + (SLIDE_SPEED - SLIDE_CRUISE) * Math.exp(-FRICTION * slideTime);
       velocity.x = slideDir.x * speed;
       velocity.z = slideDir.z * speed;
       state.crouching = true;
@@ -95,8 +95,8 @@ export function createPlayer({ collide } = {}) {
         exit = EXIT;
       }
     }
-    // Stamina returns a moment after the slide button is let go.
-    if (state.sliding || held) rest = REST;
+    // Stamina returns a moment after the slide ends, by release or by running out.
+    if (state.sliding) rest = REST;
     else if ((rest -= dt) <= 0) state.stamina = Math.min(STAMINA, state.stamina + RECOVER * dt);
     state.winded = !state.sliding && state.stamina < STAMINA;
     // Small steps at speed, so a fast slide cannot pass through thin cover.
@@ -223,7 +223,7 @@ export function createPlayer({ collide } = {}) {
       speed: 0, velY: 0, crouchAmount: 0, sliding: false, slideAmount: 0, stamina: STAMINA, winded: false,
     });
     rest = exit = 0;
-    armed = held = false;
+    armed = false;
     slideWait = coyote = buffer = combat = raise = fall = 0;
     fired = false;
     weapon.ammo.mag = 30;
