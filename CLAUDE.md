@@ -10,8 +10,8 @@ Flexible File Structure (Grow as needed)
 - Current Files (always list exact exports so files don't need to be re-read):
   - index.html — page shell, importmap, error capture, HUD containers (no exports)
   - styles.css — fullscreen layout, debug HUD (no exports)
-  - controls.js — exports createControls(canvas) → { state, update(), endFrame(), setDeadzone(v) }; state: mode, moveX, moveY, lookX, lookY, lookDX, lookDY, A, B, X, Y, L3, LT, RT, LB, RB, R3, dpadUp, dpadDown, dpadLeft, dpadRight, jumpPressed, reloadPressed, menuPressed, confirmPressed, toggleDebug, pad, lastButton
-  - player.js — exports createPlayer({ collide }?) → { group, update(dt, input, cameraYaw, cameraPitch), reset(x, z, yaw), health, getState(), muzzle, ammo, hasFired() }; collide(position) returns floor height; getState(): grounded, crouching, sprinting, aiming, speed, velY, crouchAmount, sliding, slideAmount, stamina, winded
+  - controls.js — exports createControls(canvas) → { state, update(), endFrame(), setDeadzone(v) }; state: mode, moveX, moveY, lookX, lookY, lookDX, lookDY, A, B, X, Y, L3, LT, RT, LB, RB, R3, dpadUp, dpadDown, dpadLeft, dpadRight, jumpPressed, slideTap, reloadPressed, menuPressed, confirmPressed, toggleDebug, pad, lastButton
+  - player.js — exports createPlayer({ collide }?) → { group, update(dt, input, cameraYaw, cameraPitch), reset(x, z, yaw), health, getState(), muzzle, ammo, hasFired() }; collide(position) returns floor height; getState(): grounded, crouching, sprinting, aiming, speed, velY, crouchAmount, sliding, slideAmount, slideKick, stamina, winded
   - world.js — exports createWorld(scene) → { update(dt, focus), dispose(), collide(position), raycast(origin, dir, max, normal), spawns, nodes }; arena rendering, sky, fog, lights and collision; collide returns floor height
   - main.js — entry point: renderer, scene, camera, over-shoulder camera, tone mapping, debug HUD, 60fps loop (no exports)
   - weapon.js — exports createWeapon() → { root, muzzle, ammo: { mag, reserve, reloading, progress }, update(dt, trigger, steady, stride, phase, time, reload) → fired }

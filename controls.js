@@ -1,6 +1,7 @@
 // Universal input: Xbox gamepad (primary) and keyboard/mouse.
 // Gamepad and keyboard/mouse are merged every frame; `mode` is only a label for the HUD.
 const CURVE = 1.6;          // >1 gives finer control near the centre
+const DOUBLE_TAP = 280;     // ms
 const BUTTONS = {
   A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, L3: 10, R3: 11,
   dpadUp: 12, dpadDown: 13, dpadLeft: 14, dpadRight: 15,
@@ -18,6 +19,7 @@ export function createControls(canvas) {
     LB: false, RB: false, L3: false, R3: false,
     dpadUp: false, dpadDown: false, dpadLeft: false, dpadRight: false,
     jumpPressed: false,       // true for one frame per A / Space press
+    slideTap: false,          // true for one frame on a quick double-tap of B / C
     reloadPressed: false,     // true for one frame per X / R press
     menuPressed: false,       // true for one frame per Menu / Start or P press
     confirmPressed: false,    // true for one frame per A or Enter press
@@ -31,7 +33,7 @@ export function createControls(canvas) {
   const lookStick = { x: 0, y: 0 };
   const centred = [false, false];   // fallback axes 4/5 seen at rest (triggers rest at -1)
   let hatSeenAtRest = false;
-  let reloadWasDown = false;
+  let bWasDown = false, lastBTap = -Infinity, reloadWasDown = false;
   let deadzone = 0.15, menuWasDown = false, menuQueued = false, enterQueued = false;
   let activeIndex = -1, spaceQueued = false, aWasDown = false, viewWasDown = false;
 
@@ -175,6 +177,13 @@ export function createControls(canvas) {
     menuQueued = false;
     menuWasDown = menuDown;
 
+    const now = performance.now();
+    state.slideTap = false;
+    if (state.B && !bWasDown) {
+      state.slideTap = now - lastBTap < DOUBLE_TAP;
+      lastBTap = state.slideTap ? -Infinity : now;
+    }
+    bWasDown = state.B;
     const reloadDown = state.X || !!keys.KeyR;
     state.reloadPressed = reloadDown && !reloadWasDown;
     reloadWasDown = reloadDown;

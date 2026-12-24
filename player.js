@@ -7,11 +7,13 @@ import { createHealth } from './health.js';
 const SPEED = { walk: 5.5, sprint: 9, crouch: 2.8, aim: 3.5 };
 const JUMP_VELOCITY = 9.8, GRAVITY_UP = 28, GRAVITY_DOWN = 40;
 const COYOTE = 0.1, BUFFER = 0.12;
-const SLIDE_SPEED = 12.5, SLIDE_FLOOR = 4.5, FRICTION = 3.2, SLIDE_TIME = 0.7, SLIDE_COOLDOWN = 0.4;
+const SLIDE_SPEED = 12.5, SLIDE_FLOOR = 4.5, FRICTION = 3.2, SLIDE_TIME = 0.65, SLIDE_COOLDOWN = 0.4;
 const SLIDE_ENTRY = SPEED.sprint * 0.85, SLIDE_EXIT = SPEED.walk;   // speeds that start and end a slide
+const DROP = 0.1, RISE = 0.2;   // seconds of the slide spent getting down and back up
 const STAMINA = 100, DRAIN = 120, REST = 1.2, RECOVER = 22, READY = 30;
 
 const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (t) => t * t * (3 - 2 * t);
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);   // frame-rate independent smoothing
 
 // `collide(position)` may push the position out of walls; it returns the floor height there.
@@ -33,13 +35,13 @@ export function createPlayer({ collide } = {}) {
 
   const state = {
     grounded: true, crouching: false, sprinting: false, aiming: false,
-    speed: 0, velY: 0, crouchAmount: 0, sliding: false, slideAmount: 0,
+    speed: 0, velY: 0, crouchAmount: 0, sliding: false, slideAmount: 0, slideKick: 0,
     stamina: STAMINA, winded: false,   // winded: spent and not yet recovered
   };
   const velocity = new THREE.Vector3();
   const wish = new THREE.Vector3();
   const slideDir = new THREE.Vector3();
-  let slideTime = 0, slideWait = 0, rest = 0, armed = false;
+  let slideTime = 0, slideWait = 0, rest = 0, primed = false, carry = false, slideFrom = 0, slideEnd = 0;
   let coyote = 0, buffer = 0, phase = 0, time = 0, air = 0, crouchWasDown = false;
 
   function move(dt, input, cameraYaw) {
@@ -49,22 +51,22 @@ export function createPlayer({ collide } = {}) {
     wish.set(cos * input.moveX - sin * input.moveY, 0, -sin * input.moveX - cos * input.moveY);
     const pushing = wish.lengthSq() > 0.01;
 
-    // B / C: slides only out of a forward sprint; otherwise it toggles crouch.
+    // B / C: a tap toggles crouch; a second quick tap turns a forward sprint into a slide.
     const down = input.B, pressed = down && !crouchWasDown;
     crouchWasDown = down;
-    const charging = state.speed >= SLIDE_ENTRY && input.moveY > 0.7;
-    if (pressed) {
-      if (state.crouching || !charging) state.crouching = !state.crouching;
-      else armed = true;
-    }
-    if (!down) armed = false;
     slideWait -= dt;
-    if (armed && state.grounded && !state.sliding) {
-      armed = false;
-      if (charging && slideWait <= 0 && state.stamina >= READY) {
+    if (pressed && !state.sliding) {
+      if (input.slideTap && primed && input.moveY > 0.5 && state.grounded && slideWait <= 0 && state.stamina >= READY) {
         slideDir.copy(pushing ? wish : velocity).setY(0).normalize();
         state.sliding = true;
         slideTime = 0;
+        slideFrom = state.crouchAmount;
+        slideEnd = SPEED.sprint;
+        primed = carry = false;
+      } else {
+        // Judged on the first tap, before crouching takes the speed away.
+        primed = !state.crouching && state.speed >= SLIDE_ENTRY && input.moveY > 0.7;
+        state.crouching = !state.crouching;
       }
     }
 
@@ -74,7 +76,9 @@ export function createPlayer({ collide } = {}) {
     combat = reloading ? 0 : firing || state.aiming ? 0.7 : Math.max(0, combat - dt);
     // Shift is hold-to-sprint; L3 is a stick click, so on a pad it latches until you stop.
     const latched = state.sprinting && input.mode === 'gamepad' && !state.crouching;
-    state.sprinting = pushing && !state.sliding && !state.aiming && !firing && (input.L3 || latched);
+    // Coming out of a slide, holding forward is enough to keep sprinting.
+    if (input.moveY <= 0.5 || state.aiming || firing || state.crouching) carry = false;
+    state.sprinting = pushing && !state.sliding && !state.aiming && !firing && (input.L3 || latched || carry);
     if (state.sprinting) state.crouching = false;
 
     const max = state.crouching ? SPEED.crouch : state.aiming ? SPEED.aim : state.sprinting ? SPEED.sprint : SPEED.walk;
@@ -82,10 +86,11 @@ export function createPlayer({ collide } = {}) {
     velocity.x += (wish.x * max - velocity.x) * k;
     velocity.z += (wish.z * max - velocity.z) * k;
     if (state.sliding) {
-      // Short punchy burst that heavy friction bleeds off.
+      // A fixed burst that settles to sprint pace if forward is held, or bleeds off if not.
       slideTime += dt;
       state.stamina = Math.max(0, state.stamina - DRAIN * dt);
-      const speed = SLIDE_FLOOR + (SLIDE_SPEED - SLIDE_FLOOR) * Math.exp(-FRICTION * slideTime);
+      slideEnd += ((input.moveY > 0.5 ? SPEED.sprint : SLIDE_FLOOR) - slideEnd) * ease(8, dt);
+      const speed = slideEnd + (SLIDE_SPEED - slideEnd) * Math.exp(-FRICTION * slideTime);
       velocity.x = slideDir.x * speed;
       velocity.z = slideDir.z * speed;
       state.crouching = true;
@@ -102,12 +107,13 @@ export function createPlayer({ collide } = {}) {
       group.position.z += velocity.z * dt / steps;
       collide?.(group.position);
     }
-    // Release, empty stamina, time limit or lost momentum: whichever comes first stands you up.
+    // The slide runs its full length unless a wall stops it.
     if (state.sliding) {
       const pace = dt > 0 ? Math.hypot(group.position.x - fromX, group.position.z - fromZ) / dt : SLIDE_SPEED;
-      if (!down || state.stamina <= 0 || slideTime >= SLIDE_TIME || pace < SLIDE_EXIT) {
+      if (slideTime >= SLIDE_TIME || pace < SLIDE_EXIT) {
         state.sliding = state.crouching = false;
         slideWait = SLIDE_COOLDOWN;
+        carry = state.sprinting = input.moveY > 0.5 && pace >= SLIDE_EXIT;
       }
     }
 
@@ -135,17 +141,26 @@ export function createPlayer({ collide } = {}) {
       coyote = buffer = 0;
       if (state.sliding) slideWait = SLIDE_COOLDOWN;
       state.sliding = false;
-      armed = false;
     }
     state.speed = Math.hypot(velocity.x, velocity.z);
   }
 
   function animate(dt) {
     time += dt;
-    state.crouchAmount += ((state.crouching ? 1 : 0) - state.crouchAmount) * ease(14, dt);
+    // The slide poses follow the slide's own clock: drop in, hold, rise.
+    if (state.sliding) {
+      const drop = smooth(Math.min(1, slideTime / DROP));
+      const rise = smooth(THREE.MathUtils.clamp((SLIDE_TIME - slideTime) / RISE, 0, 1));
+      state.slideAmount = Math.min(drop, rise);
+      state.crouchAmount = Math.max(state.slideAmount, slideFrom * (1 - drop));
+      state.slideKick = Math.sin(Math.PI * Math.min(1, slideTime / 0.3));
+    } else {
+      state.crouchAmount += ((state.crouching ? 1 : 0) - state.crouchAmount) * ease(14, dt);
+      state.slideAmount *= 1 - ease(18, dt);
+      state.slideKick *= 1 - ease(18, dt);
+    }
     air += ((state.grounded ? 0 : 1) - air) * ease(16, dt);
     const c = state.crouchAmount;
-    state.slideAmount += ((state.sliding ? 1 : 0) - state.slideAmount) * ease(18, dt);
     const sl = state.slideAmount;
     hips.rotation.set(-0.38 * sl, 0, 0.16 * sl);   // lean back with a slight tilt
     const stride = Math.min(state.speed / SPEED.walk, 1.35) * (1 - sl);
@@ -203,7 +218,9 @@ export function createPlayer({ collide } = {}) {
 
     // Cancel the arm and torso rotations so the barrel stays true.
     chain.copy(hips.quaternion).multiply(torso.quaternion).multiply(right.shoulder.quaternion).multiply(right.elbow.quaternion).invert();
-    aimQuat.setFromEuler(aimEuler.set(lerp(0.7, pitch, raise), -0.5 * (1 - raise), 0));
+    // Sliding cants the low-ready rifle in across the body.
+    const cant = state.slideAmount * (1 - raise);
+    aimQuat.setFromEuler(aimEuler.set(lerp(0.7, pitch, raise) - 0.25 * cant, -0.5 * (1 - raise) + 0.75 * cant, 0.55 * cant));
     weapon.root.quaternion.copy(chain).multiply(aimQuat);
   }
 
@@ -224,10 +241,10 @@ export function createPlayer({ collide } = {}) {
     velocity.set(0, 0, 0);
     Object.assign(state, {
       grounded: true, crouching: false, sprinting: false, aiming: false,
-      speed: 0, velY: 0, crouchAmount: 0, sliding: false, slideAmount: 0, stamina: STAMINA, winded: false,
+      speed: 0, velY: 0, crouchAmount: 0, sliding: false, slideAmount: 0, slideKick: 0, stamina: STAMINA, winded: false,
     });
     rest = 0;
-    armed = false;
+    primed = carry = false;
     slideWait = coyote = buffer = combat = raise = fall = 0;
     fired = false;
     weapon.ammo.mag = 30;

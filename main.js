@@ -60,7 +60,7 @@ const settings = createSettings(document.getElementById('settings'), (v) => cont
 // What the game sees while the menu is open: nothing held.
 const idle = {
   mode: 'gamepad', moveX: 0, moveY: 0, lookX: 0, lookY: 0, lookDX: 0, lookDY: 0, LT: 0, RT: 0,
-  B: false, L3: false, jumpPressed: false, reloadPressed: false,
+  B: false, L3: false, jumpPressed: false, slideTap: false, reloadPressed: false,
 };
 let yaw = 0, pitch = 0.1, aim = 0, shake = 0, clock = 0;
 const RANGE = 120;
@@ -107,8 +107,9 @@ function update(dt) {
   camera.position.copy(pivot).addScaledVector(rayDir, back);
   camera.position.y = Math.max(0.3, camera.position.y);
   aimPoint.copy(pivot).addScaledVector(look, 12);
+  aimPoint.y -= player.getState().slideKick * 0.4;   // dip on entry; shots still follow the crosshair
   camera.lookAt(aimPoint);
-  camera.rotateZ(player.getState().slideAmount * 0.035);
+  camera.rotateZ(player.getState().slideAmount * 0.055);
   const fov = 65 - aim * 15 + player.getState().slideAmount * 10;
   if (Math.abs(camera.fov - fov) > 0.05) {
     camera.fov = fov;
