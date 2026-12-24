@@ -1,7 +1,7 @@
 // Universal input: Xbox gamepad (primary) and keyboard/mouse.
 // Gamepad and keyboard/mouse are merged every frame; `mode` is only a label for the HUD.
 const CURVE = 1.6;          // >1 gives finer control near the centre
-const DOUBLE_TAP = 280;     // ms
+const DOUBLE_TAP = 250;     // ms
 const BUTTONS = {
   A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, L3: 10, R3: 11,
   dpadUp: 12, dpadDown: 13, dpadLeft: 14, dpadRight: 15,

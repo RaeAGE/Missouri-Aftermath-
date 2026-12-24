@@ -9,6 +9,7 @@ const JUMP_VELOCITY = 9.8, GRAVITY_UP = 28, GRAVITY_DOWN = 40;
 const COYOTE = 0.1, BUFFER = 0.12;
 const SLIDE_SPEED = 12.5, SLIDE_FLOOR = 4.5, FRICTION = 3.2, SLIDE_TIME = 0.65, SLIDE_COOLDOWN = 0.4;
 const SLIDE_ENTRY = SPEED.sprint * 0.85, SLIDE_EXIT = SPEED.walk;   // speeds that start and end a slide
+const TAP_WAIT = 0.26;   // just over the double-tap window in controls.js
 const DROP = 0.1, RISE = 0.2;   // seconds of the slide spent getting down and back up
 const STAMINA = 100, DRAIN = 120, REST = 1.2, RECOVER = 22, READY = 30;
 
@@ -41,7 +42,7 @@ export function createPlayer({ collide } = {}) {
   const velocity = new THREE.Vector3();
   const wish = new THREE.Vector3();
   const slideDir = new THREE.Vector3();
-  let slideTime = 0, slideWait = 0, rest = 0, primed = false, carry = false, slideFrom = 0, slideEnd = 0;
+  let slideTime = 0, slideWait = 0, rest = 0, primed = false, pending = 0, carry = false, slideFrom = 0, slideEnd = 0;
   let coyote = 0, buffer = 0, phase = 0, time = 0, air = 0, crouchWasDown = false;
 
   function move(dt, input, cameraYaw) {
@@ -51,23 +52,31 @@ export function createPlayer({ collide } = {}) {
     wish.set(cos * input.moveX - sin * input.moveY, 0, -sin * input.moveX - cos * input.moveY);
     const pushing = wish.lengthSq() > 0.01;
 
-    // B / C: a tap toggles crouch; a second quick tap turns a forward sprint into a slide.
+    // B / C: a tap toggles crouch at once, except out of a forward sprint, where it
+    // waits to see whether a second tap asks for a slide.
     const down = input.B, pressed = down && !crouchWasDown;
     crouchWasDown = down;
     slideWait -= dt;
     if (pressed && !state.sliding) {
-      if (input.slideTap && primed && input.moveY > 0.5 && state.grounded && slideWait <= 0 && state.stamina >= READY) {
+      const ready = state.grounded && slideWait <= 0 && state.stamina >= READY;
+      if (primed && input.slideTap && ready && input.moveY > 0.5) {
         slideDir.copy(pushing ? wish : velocity).setY(0).normalize();
         state.sliding = true;
         slideTime = 0;
         slideFrom = state.crouchAmount;
         slideEnd = SPEED.sprint;
         primed = carry = false;
+      } else if (!primed && ready && !state.crouching && state.speed >= SLIDE_ENTRY && input.moveY > 0.7) {
+        primed = true;
+        pending = TAP_WAIT;
       } else {
-        // Judged on the first tap, before crouching takes the speed away.
-        primed = !state.crouching && state.speed >= SLIDE_ENTRY && input.moveY > 0.7;
         state.crouching = !state.crouching;
+        primed = false;
       }
+    }
+    if (primed && (pending -= dt) <= 0) {   // no second tap: it was a crouch
+      primed = false;
+      state.crouching = true;
     }
 
     const reloading = weapon.ammo.reloading;
@@ -141,6 +150,7 @@ export function createPlayer({ collide } = {}) {
       coyote = buffer = 0;
       if (state.sliding) slideWait = SLIDE_COOLDOWN;
       state.sliding = false;
+      primed = false;   // a jump drops any crouch still waiting
     }
     state.speed = Math.hypot(velocity.x, velocity.z);
   }
