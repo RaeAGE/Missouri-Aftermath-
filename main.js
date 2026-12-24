@@ -5,6 +5,7 @@ import { createWorld } from './world.js';
 import { createEffects } from './effects.js';
 import { createTargets } from './targets.js';
 import { createSettings } from './settings.js';
+import { createBots } from './bots.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -20,6 +21,54 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 200);
 const world = createWorld(scene);
 const effects = createEffects(scene);
 const targets = createTargets(scene);
+const bots = createBots(scene, world);
+
+// Player health, damage flash and hit marker.
+const healthEl = document.getElementById('health');
+const healthBar = document.getElementById('health-bar'), healthText = document.getElementById('health-text');
+const hurtEl = document.getElementById('hurt'), markerEl = document.getElementById('marker');
+const MAX_HP = 100, BOT_DAMAGE = 8, REGEN_DELAY = 4, REGEN = 25;
+let hp = MAX_HP, shownHp = -1, calm = 0;
+
+// Restarts a CSS animation; only called on hits.
+function flash(el, className) {
+  el.className = '';
+  void el.offsetWidth;
+  el.className = className;
+}
+
+function updateHealth(dt) {
+  calm += dt;
+  if (calm > REGEN_DELAY) hp = Math.min(MAX_HP, hp + REGEN * dt);
+  const whole = Math.ceil(hp);
+  if (whole === shownHp) return;
+  shownHp = whole;
+  healthText.textContent = whole;
+  healthBar.style.transform = `scaleX(${whole / MAX_HP})`;
+  healthEl.classList.toggle('low', whole <= 30);
+}
+
+// Called for every bot bullet.
+function botShot(from, to, hitPlayer, hitWall, normal, distance) {
+  effects.tracer(from, to, true);
+  effects.shot(Math.max(0.08, 0.45 - distance * 0.012));
+  if (hitWall) effects.impact(to, normal);
+  if (!hitPlayer) return;
+  hp -= BOT_DAMAGE;
+  calm = 0;
+  flash(hurtEl, 'on');
+  if (hp <= 0) respawn();
+}
+
+// Out of health: back to the start, and the bots stand down for a moment.
+function respawn() {
+  hp = MAX_HP;
+  player.group.position.set(0, 0, 0);
+  player.group.rotation.y = Math.PI;
+  yaw = 0;
+  pitch = 0.15;
+  bots.reset();
+}
 
 // Ammo readout: the page is touched only when something changes.
 const ammoEl = document.getElementById('ammo');
@@ -111,6 +160,10 @@ function update(dt) {
 
   targets.update(dt);
   effects.update(dt);
+  if (game !== idle) {   // bots and regeneration pause with the settings menu
+    bots.update(dt, player.group.position, player.getState().crouchAmount, botShot);
+    updateHealth(dt);
+  }
   world.update(dt, player.group.position);
 }
 
@@ -121,20 +174,23 @@ function shoot() {
   const skip = Math.max(0, rayStart.subVectors(player.group.position, camera.position).dot(rayDir));
   rayStart.copy(camera.position).addScaledVector(rayDir, skip);
   const sight = world.raycast(rayStart, rayDir, RANGE, normal);
-  hitPoint.copy(rayStart).addScaledVector(rayDir, targets.raycast(rayStart, rayDir, sight));
+  hitPoint.copy(rayStart).addScaledVector(rayDir, bots.raycast(rayStart, rayDir, targets.raycast(rayStart, rayDir, sight)));
 
   player.muzzle.getWorldPosition(muzzlePoint);
   rayDir.subVectors(hitPoint, muzzlePoint);
   const reach = rayDir.length() + 0.05;
   rayDir.normalize();
   const wall = world.raycast(muzzlePoint, rayDir, reach, normal);
-  const distance = targets.raycast(muzzlePoint, rayDir, wall);
-  const hit = targets.damage();
+  const range = targets.raycast(muzzlePoint, rayDir, wall);
+  const distance = bots.raycast(muzzlePoint, rayDir, range);
+  // A bot in front of a range target takes the bullet.
+  const hit = distance < range ? bots.damage() : targets.damage();
   if (distance < reach) hitPoint.copy(muzzlePoint).addScaledVector(rayDir, distance);
   if (hit) {
     effects.impact(hitPoint, normal.copy(rayDir).negate(), false);
     effects.popup(hitPoint, hit.head);
     effects.hitSound(hit.head);
+    flash(markerEl, hit.head ? 'head' : 'body');
     hits++;
     streak++;
     if (hit.head) headshots++;

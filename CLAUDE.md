@@ -15,9 +15,11 @@ Flexible File Structure (Grow as needed)
   - world.js — exports createWorld(scene) → { update(dt, focus), dispose(), collide(position), raycast(origin, dir, max, normal) }; owns sky, fog, lights, ground, blocks and props; collide returns floor height
   - main.js — entry point: renderer, scene, camera, over-shoulder camera, tone mapping, debug HUD, 60fps loop (no exports)
   - weapon.js — exports createWeapon() → { root, muzzle, ammo: { mag, reserve, reloading, progress }, update(dt, trigger, steady, stride, phase, time, reload) → fired }
-  - effects.js — exports createEffects(scene) → { tracer(from, to), impact(point, normal, mark?), popup(point, head), hitSound(head), reloadSound(), shot(), update(dt) }; pools, synthesized gunshot and hit sounds, audio unlock
+  - effects.js — exports createEffects(scene) → { tracer(from, to, hostile?), impact(point, normal, mark?), popup(point, head), hitSound(head), reloadSound(), shot(volume?), update(dt) }; pools, synthesized gunshot and hit sounds, audio unlock
   - targets.js — exports createTargets(scene) → { raycast(origin, dir, max) → distance, damage() → { head, amount, killed } | null, update(dt) }; practice bots, hitboxes, respawn
   - settings.js — exports createSettings(root, onChange) → { values: { look, ads, deadzone, mouse, invertY }, update(input, dt) → blocksGameInput }; menu overlay, saved to localStorage
+  - agent.js — exports createAgent(colors?) → { group, hips, torso, head, lock, arms, legs, cloth }, HIP_Y; model shared by player and bots
+  - bots.js — exports createBots(scene, world) → { raycast(origin, dir, max) → distance, damage() → { head, amount, killed } | null, update(dt, playerPos, crouchAmount, onShot(from, to, hitPlayer, hitWall, normal, distance)), reset() }; enemy AI
   - (Add filename.js — exports ... whenever a new file is created)
 60 FPS Performance & Game Quality Guardrails
 - Renderer Caps: Clamp renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)), set antialias: false and powerPreference: 'high-performance'. Use at most 1 shadow-casting directional light (1024x1024 shadow map max) and avoid heavy post-processing passes.

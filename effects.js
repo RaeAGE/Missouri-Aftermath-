@@ -1,11 +1,12 @@
 // Pooled tracers, sparks and impact marks, plus the synthesized gunshot.
 import * as THREE from 'three';
 
-const TRACERS = 12, SPARKS = 64, DECALS = 32, PER_HIT = 8;
+const TRACERS = 24, SPARKS = 64, DECALS = 32, PER_HIT = 8;
 
 export function createEffects(scene) {
   const box = new THREE.BoxGeometry(1, 1, 1);
   const tracerMat = new THREE.MeshBasicMaterial({ color: 0x8ffff0, toneMapped: false });
+  const hostileMat = new THREE.MeshBasicMaterial({ color: 0xff5a36, toneMapped: false });
   const tracers = Array.from({ length: TRACERS }, () => {
     const mesh = new THREE.Mesh(box, tracerMat);
     mesh.visible = false;
@@ -32,8 +33,9 @@ export function createEffects(scene) {
   const pos = new Float32Array(SPARKS * 3), vel = new Float32Array(SPARKS * 3), life = new Float32Array(SPARKS);
   let nextTracer = 0, nextSpark = 0, nextDecal = 0;
 
-  function tracer(from, to) {
+  function tracer(from, to, hostile = false) {
     const t = tracers[nextTracer++ % TRACERS];
+    t.mesh.material = hostile ? hostileMat : tracerMat;
     t.from.copy(from);
     t.dir.subVectors(to, from);
     t.length = t.dir.length();
@@ -154,21 +156,21 @@ export function createEffects(scene) {
   addEventListener('keydown', unlock);
 
   // Sources are single-use in Web Audio, so each shot makes a few short-lived nodes.
-  function shot() {
+  function shot(volume = 1) {
     unlock();
     if (!audio || audio.state !== 'running') return;
     const t = audio.currentTime;
     const crack = audio.createBufferSource(), crackGain = audio.createGain();
     crack.buffer = noise;
     crack.playbackRate.value = 0.9 + Math.random() * 0.2;
-    crackGain.gain.value = 0.35;
+    crackGain.gain.value = 0.35 * volume;
     crack.connect(crackGain).connect(out);
     crack.start(t);
     const thump = audio.createOscillator(), thumpGain = audio.createGain();
     thump.type = 'square';
     thump.frequency.setValueAtTime(190, t);
     thump.frequency.exponentialRampToValueAtTime(48, t + 0.09);
-    thumpGain.gain.setValueAtTime(0.22, t);
+    thumpGain.gain.setValueAtTime(0.22 * volume, t);
     thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
     thump.connect(thumpGain).connect(out);
     thump.start(t);
