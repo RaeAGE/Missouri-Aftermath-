@@ -1,0 +1,84 @@
+// On-screen readouts: health, hit flash and marker, ammo, duel score and the debug panel.
+const $ = (id) => document.getElementById(id);
+
+export function createHud({ onReload } = {}) {
+  const healthEl = $('health'), healthBar = $('health-bar'), healthText = $('health-text');
+  const hurtEl = $('hurt'), markerEl = $('marker');
+  const ammoEl = $('ammo'), magEl = $('ammo-mag'), reserveEl = $('ammo-reserve');
+  const youEl = $('score-you'), botEl = $('score-bot'), bannerEl = $('banner');
+  let shownHp = -1, shownRegen = false, shownMag = -1, shownReload = false;
+
+  // Restarts a CSS animation; only called on hits.
+  function flash(el, className) {
+    el.className = '';
+    void el.offsetWidth;
+    el.className = className;
+  }
+
+  // The page is touched only when something changes.
+  function health({ hp, maxHp, regenerating }) {
+    const whole = Math.ceil(hp);
+    if (regenerating !== shownRegen) {
+      shownRegen = regenerating;
+      healthEl.classList.toggle('regen', regenerating);
+    }
+    if (whole === shownHp) return;
+    shownHp = whole;
+    healthText.textContent = whole;
+    healthBar.style.transform = `scaleX(${whole / maxHp})`;
+    healthEl.classList.toggle('mid', whole <= 60 && whole > 30);
+    healthEl.classList.toggle('low', whole <= 30);
+  }
+
+  function ammo({ mag, reserve, reloading }) {
+    if (mag !== shownMag) {
+      shownMag = mag;
+      magEl.textContent = mag;
+      reserveEl.textContent = `/ ${reserve}`;
+      ammoEl.classList.toggle('low', mag < 6);
+    }
+    if (reloading !== shownReload) {
+      shownReload = reloading;
+      ammoEl.classList.toggle('reloading', reloading);
+      if (reloading) onReload?.();
+    }
+  }
+
+  function score(you, bot, banner = '') {
+    youEl.textContent = you;
+    botEl.textContent = bot;
+    bannerEl.textContent = banner;
+  }
+
+  // Debug panel
+  const debugEl = $('debug'), fpsEl = $('hud-fps'), inputEl = $('hud-input'), buttonsEl = $('hud-buttons');
+  debugEl.addEventListener('click', () => debugEl.classList.toggle('collapsed'));
+  let frames = 0, hudTime = performance.now();
+  const SHOWN = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'L3', 'R3', 'dpadUp', 'dpadDown', 'dpadLeft', 'dpadRight'];
+  let seen = 0;   // bitmask, so a quick tap between refreshes still shows
+
+  function debug(now, input) {
+    if (input.toggleDebug) debugEl.classList.toggle('collapsed');
+    frames++;
+    for (let i = 0; i < SHOWN.length; i++) if (input[SHOWN[i]]) seen |= 1 << i;
+    if (now - hudTime < 250) return;
+    fpsEl.textContent = `FPS ${Math.round((frames * 1000) / (now - hudTime))}`;
+    inputEl.textContent = `Input: ${input.mode}`;
+    const names = SHOWN.filter((_, i) => seen & (1 << i)).join(' ').replace(/dpad/g, 'D-');
+    seen = 0;
+    const pad = input.pad;
+    if (pad) {
+      const pressed = pad.buttons.map((b, i) => (b.pressed || b.value > 0.5 ? i : -1)).filter((i) => i >= 0);
+      buttonsEl.textContent = `Buttons: ${names || '-'} | Axes ${pad.axes.map((a, i) => `${i}:${a.toFixed(2)}`).join(' ')} | Pressed: ${pressed.join(',') || '-'} | Last: ${input.lastButton < 0 ? '-' : input.lastButton} | ${pad.mapping || 'non-standard'}`;
+    } else {
+      buttonsEl.textContent = `Buttons: ${names || '-'} | No gamepad detected (press any button)`;
+    }
+    frames = 0; hudTime = now;
+  }
+
+  return {
+    health, ammo, score, debug,
+    hurt: () => flash(hurtEl, 'on'),
+    marker: (head) => flash(markerEl, head ? 'head' : 'body'),
+  };
+}

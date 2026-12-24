@@ -1,5 +1,5 @@
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; overscroll-behavior: none; touch-action: none; background: #8fd3ff; font-family: ui-monospace, Menlo, Consolas, monospace; }
+html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; overscroll-behavior: none; touch-action: none; background: #c3b8ac; font-family: ui-monospace, Menlo, Consolas, monospace; }
 #game { display: block; width: 100%; height: 100%; touch-action: none; }
 
 #debug {
@@ -17,9 +17,15 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
   border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(10, 16, 28, 0.75);
 }
 #score {
-  position: absolute; top: 8px; right: 8px; padding: 6px 10px; border-radius: 8px;
-  background: rgba(10, 16, 28, 0.72); color: #e9fbff; font-size: 13px; line-height: 1.5;
-  text-align: right; white-space: pre; font-variant-numeric: tabular-nums;
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px;
+  color: #ece8e1; font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+#score span { padding: 6px 14px; background: rgba(10, 16, 28, 0.72); }
+#score .you { border-bottom: 3px solid #28d8ff; }
+#score .bot { border-bottom: 3px solid #ff4a1f; }
+#banner {
+  position: absolute; top: 22%; width: 100%; text-align: center; color: #fff;
+  font-size: 26px; font-weight: 700; letter-spacing: 0.25em; text-shadow: 0 2px 8px #000;
 }
 #ammo {
   position: absolute; right: 16px; bottom: 16px; min-width: 150px; padding: 8px 14px 10px;
@@ -52,8 +58,12 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
 }
 #health-track { height: 7px; margin-top: 4px; background: rgba(255, 255, 255, 0.18); }
 #health-bar { height: 100%; background: #5ff5c8; transform-origin: left; }
+#health.mid { border-color: #ffb43a; }
+#health.mid #health-bar { background: #ffb43a; }
 #health.low { border-color: #ff4655; }
 #health.low #health-bar { background: #ff4655; }
+#health.regen #health-bar { animation: pulse 1s ease-in-out infinite alternate; }
+@keyframes pulse { from { opacity: 1; } to { opacity: 0.45; } }
 #hurt {
   position: absolute; inset: 0; opacity: 0;
   background: radial-gradient(ellipse at center, transparent 50%, rgba(255, 30, 50, 0.65) 100%);

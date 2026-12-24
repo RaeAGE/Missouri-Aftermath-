@@ -1,58 +1,19 @@
-// Stylized daylight world: sky dome, fog, lights, ground, blocks and instanced props.
+// The arena: sky, fog, lights, floor, instanced cover and props, plus collision and raycasts.
 import * as THREE from 'three';
+import { HALF, BOXES, SPAWNS, NODES } from './arena.js';
+import { createTextures } from './textures.js';
 
-const HALF = 50, RADIUS = 0.35;
-const HORIZON = 0xbfe6ff, ZENITH = 0x2f7fe0;
-
-// Solid blocks: [x, z, width, height, depth, tint]
-const BLOCKS = [
-  [6, -6, 3, 2, 3, 0xf08a6e], [-7, -9, 2, 4, 2, 0xf4c95d], [10, 5, 5, 1, 2, 0x74b3e8],
-  [-10, 6, 2, 2, 6, 0xb59be0], [0, -16, 8, 3, 2, 0xe8a0bf], [15, -12, 3, 5, 3, 0x66c7b4],
-  [-4, 12, 1.5, 0.8, 1.5, 0xf2a65a],
-];
-
-// Seeded random, so the scenery is identical on every load.
-function seeded(seed) {
-  return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-}
-
-function canvasTexture(size, paint, repeat = 1) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  paint(c.getContext('2d'), size, seeded(size + repeat));
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(repeat, repeat);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-
-function paintGrass(g, n, rand) {
-  g.fillStyle = '#6fbf4a'; g.fillRect(0, 0, n, n);
-  const shades = ['#66b443', '#79c952', '#83d15a', '#62ab40'];
-  for (let i = 0; i < 700; i++) {
-    g.fillStyle = shades[(rand() * shades.length) | 0];
-    g.fillRect(rand() * n, rand() * n, 2 + rand() * 3, 3 + rand() * 7);
-  }
-}
-
-function paintConcrete(g, n, rand) {
-  g.fillStyle = '#d8d6cf'; g.fillRect(0, 0, n, n);
-  for (let i = 0; i < 500; i++) {
-    g.fillStyle = rand() < 0.5 ? '#cfcdc5' : '#e3e1da';
-    g.fillRect(rand() * n, rand() * n, 2, 2);
-  }
-  g.strokeStyle = '#aaa79e'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, n - 3, n - 3);
-  g.strokeStyle = '#eeece5'; g.lineWidth = 2; g.strokeRect(5, 5, n - 10, n - 10);
-}
+const RADIUS = 0.35;
+const HORIZON = 0xc3b8ac, ZENITH = 0x40618f;
+const CYAN = 0x2fd8ff, AMBER = 0xff6a2a;
 
 export function createWorld(scene) {
   const root = new THREE.Group();
   scene.add(root);
-  scene.fog = new THREE.Fog(HORIZON, 35, 110);
+  scene.fog = new THREE.FogExp2(HORIZON, 0.011);
+  scene.background = new THREE.Color(HORIZON);
+  const tex = createTextures();
 
-  // Sky dome. Not tone mapped, so its horizon matches the fog colour exactly.
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(150, 24, 12),
     new THREE.ShaderMaterial({
@@ -69,92 +30,131 @@ export function createWorld(scene) {
   );
   root.add(sky);
 
-  const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x6f7f4a, 1.5);
-  const sun = new THREE.DirectionalLight(0xffe4b8, 2.8);
+  // One static sun, its shadow box just covering the arena.
+  const hemi = new THREE.HemisphereLight(0xbcd6ff, 0x5c5348, 1.35);
+  const sun = new THREE.DirectionalLight(0xffdcae, 2.7);
+  sun.position.set(18, 34, 11);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.bias = -0.0005;
-  sun.shadow.normalBias = 0.02;
-  Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 70 });
-  root.add(hemi, sun, sun.target);
-
-  function surface(w, d, texture, x, y, z) {
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.95 }));
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, y, z);
-    mesh.receiveShadow = true;
-    root.add(mesh);
+  sun.shadow.normalBias = 0.03;
+  Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 5, far: 80 });
+  root.add(hemi, sun);
+  for (const [z, colour] of [[19.5, CYAN], [-19.5, AMBER]]) {
+    const glow = new THREE.PointLight(colour, 9, 12, 2);
+    glow.position.set(0, 2.1, z);
+    root.add(glow);
   }
-  surface(HALF * 2, HALF * 2, canvasTexture(256, paintGrass, 25), 0, 0, 0);
-  surface(10, 10, canvasTexture(128, paintConcrete, 5), 0, 0.01, 0);
-  const path = canvasTexture(128, paintConcrete);
-  path.repeat.set(2, 20);   // square slabs along the long path
-  surface(4, 40, path, 0, 0.02, -25);
 
-  // One InstancedMesh per kind of repeated object. Items: [x, y, z, sx, sy, sz, colour]
-  const matrix = new THREE.Matrix4(), quat = new THREE.Quaternion();
-  const position = new THREE.Vector3(), scale = new THREE.Vector3(), colour = new THREE.Color();
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2),
+    new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.92 }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  root.add(floor);
+
+  // One InstancedMesh per kind of object. Items: [x, y, z, sx, sy, sz, colour?, rotX?, rotZ?]
+  const matrix = new THREE.Matrix4(), quat = new THREE.Quaternion(), euler = new THREE.Euler();
+  const position = new THREE.Vector3(), scale = new THREE.Vector3(), tint = new THREE.Color();
   function instances(geometry, material, items, casts = true) {
     const mesh = new THREE.InstancedMesh(geometry, material, items.length);
-    items.forEach(([x, y, z, sx, sy, sz, c], i) => {
+    items.forEach(([x, y, z, sx, sy, sz, c = 0xffffff, rx = 0, rz = 0], i) => {
+      quat.setFromEuler(euler.set(rx, 0, rz));
       mesh.setMatrixAt(i, matrix.compose(position.set(x, y, z), quat, scale.set(sx, sy, sz)));
-      mesh.setColorAt(i, colour.set(c));
+      mesh.setColorAt(i, tint.set(c));
     });
     mesh.castShadow = casts;
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = casts;
     root.add(mesh);
   }
-  const matte = (extra) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...extra });
-
-  const concrete = canvasTexture(128, paintConcrete);
+  const mat = (extra) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...extra });
   const unit = new THREE.BoxGeometry(1, 1, 1);
-  instances(unit, matte({ map: concrete }), BLOCKS.map(([x, z, w, h, d, c]) => [x, h / 2, z, w, h, d, c]));
-  // Trim caps: tops sit just above the collision height.
-  instances(unit, matte({ roughness: 0.6 }), BLOCKS.map(([x, z, w, h, d]) => [x, h - 0.06, z, w + 0.16, 0.14, d + 0.16, 0xf6f1e4]));
-  instances(unit, matte(), BLOCKS.map(([x, z, w, , d]) => [x, 0.09, z, w + 0.12, 0.18, d + 0.12, 0x6d6a66]));
+  const of = (...kinds) => BOXES.filter((b) => kinds.includes(b.kind));
+  const full = (b, colour) => [b.x, b.y + b.h / 2, b.z, b.w, b.h, b.d, colour];
 
-  // Walk-through scenery.
-  const rand = seeded(42);
-  const trunks = [], crowns = [], bushes = [], flowers = [];
-  for (let i = 0; i < 40; i++) {
-    const a = (i / 40) * Math.PI * 2 + rand() * 0.12, r = 30 + rand() * 17, s = 0.8 + rand() * 0.6;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    if (Math.abs(x) < 4 && z < 0) continue;   // keep the path clear
-    trunks.push([x, 1.2 * s, z, s, s, s, 0x8a5a34]);
-    const green = rand() < 0.5 ? 0x3f9e45 : 0x57b23f;
-    crowns.push([x, 3 * s, z, 1.7 * s, 1.5 * s, 1.7 * s, green], [x, 4.2 * s, z, 1.1 * s, 1.1 * s, 1.1 * s, green]);
-  }
-  for (let i = 0; i < 140; i++) {
-    const x = (rand() - 0.5) * 56, z = (rand() - 0.5) * 56;
-    if (Math.abs(x) < 6 && z < 6) continue;
-    if (i < 35) bushes.push([x, 0.18, z, 0.5, 0.35, 0.5, 0x4aa843]);
-    else flowers.push([x, 0.1, z, 0.08, 0.08, 0.08, [0xffffff, 0xffd84a, 0xff7ab0][i % 3]]);
-  }
-  const blob = new THREE.IcosahedronGeometry(1, 1);
-  instances(new THREE.CylinderGeometry(0.22, 0.34, 2.4, 8), matte(), trunks);
-  instances(blob, matte({ flatShading: true }), crowns);
-  instances(blob, matte({ flatShading: true }), bushes);
-  instances(blob, matte(), flowers, false);
+  const concrete = mat({ map: tex.wall, bumpMap: tex.wallBump, bumpScale: 2 });
+  instances(unit, concrete, of('wall', 'pillar', 'screen', 'lintel', 'post', 'awning').map((b) => full(b)));
+  instances(unit, mat({ map: tex.metal, bumpMap: tex.ribs, bumpScale: 4, roughness: 0.55, metalness: 0.35 }),
+    of('container').map((b) => full(b, b.z > 0 ? 0x3d7890 : 0xa3502f)));
+  instances(unit, mat({ map: tex.wood, bumpMap: tex.woodBump, bumpScale: 3 }), of('crate').map((b) => full(b)));
 
-  // Push a position out of blocks; returns the floor height underneath it.
-  function collide(pos) {
-    let floor = 0;
-    pos.x = THREE.MathUtils.clamp(pos.x, -HALF + 1, HALF - 1);
-    pos.z = THREE.MathUtils.clamp(pos.z, -HALF + 1, HALF - 1);
-    for (let i = 0; i < BLOCKS.length; i++) {
-      const b = BLOCKS[i];
-      const h = b[3];
-      const dx = pos.x - b[0], dz = pos.z - b[1];
-      const ox = b[2] / 2 + RADIUS - Math.abs(dx), oz = b[4] / 2 + RADIUS - Math.abs(dz);
-      if (ox <= 0 || oz <= 0) continue;
-      if (pos.y >= h - 0.25) floor = Math.max(floor, h);
-      else if (ox < oz) pos.x += dx < 0 ? -ox : ox;
-      else pos.z += dz < 0 ? -oz : oz;
+  // Jersey barrier cross-section, one unit long, wide and tall.
+  const profile = new THREE.Shape();
+  [[-0.5, 0], [0.5, 0], [0.5, 0.18], [0.22, 0.42], [0.17, 1], [-0.17, 1], [-0.22, 0.42], [-0.5, 0.18]]
+    .forEach(([x, y], i) => profile[i ? 'lineTo' : 'moveTo'](x, y));
+  const jersey = new THREE.ExtrudeGeometry(profile, { depth: 1, bevelEnabled: false });
+  jersey.translate(0, 0, -0.5);
+  jersey.rotateY(Math.PI / 2);
+  instances(jersey, mat({ color: 0xc9c7be }), of('barrier').map((b) => [b.x, 0, b.z, b.w, b.h, b.d]));
+
+  // Steel plates lean slightly, with a hazard stripe and two braces.
+  const steel = mat({ color: 0x59636e, roughness: 0.4, metalness: 0.65 });
+  instances(unit, steel, of('plate').map((b) => [b.x, b.h / 2, b.z, b.w, b.h, 0.16, 0xffffff, Math.sign(b.z) * 0.1]));
+  instances(unit, steel, of('plate').flatMap((b) => [-0.6, 0.6].map((o) =>
+    [b.x + o, b.h * 0.3, b.z, 0.12, b.h * 0.65, 0.3, 0xffffff, -Math.sign(b.z) * 0.3])));
+  instances(unit, mat({ color: 0xe0b12f }), of('plate').map((b) => [b.x, b.h - 0.08, b.z - Math.sign(b.z) * 0.07, b.w + 0.05, 0.14, 0.2]), false);
+
+  const post = new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
+  instances(post, steel, of('bollard').map((b) => full(b)));
+  instances(post, mat({ color: 0xe0b12f }), of('bollard').map((b) => [b.x, b.h - 0.1, b.z, b.w + 0.03, 0.12, b.d + 0.03]), false);
+
+  // Industrial trim: wall caps, fence posts and rails, roof edges, cross-beams, floodlight towers.
+  const edge = HALF + 0.1;
+  const fence = [], rails = [], trim = [], lamps = [], towers = [], heads = [];
+  for (let s = -21; s <= 21; s += 3.5) {
+    for (const side of [-1, 1]) fence.push([s, 5.5, side * edge, 0.1, 1, 0.1], [side * edge, 5.5, s, 0.1, 1, 0.1]);
+  }
+  for (const side of [-1, 1]) {
+    rails.push([0, 5.9, side * edge, 44, 0.06, 0.06], [side * edge, 5.9, 0, 0.06, 0.06, 44]);
+    trim.push([0, 5.08, side * HALF, 45, 0.18, 0.3], [side * HALF, 5.08, 0, 0.3, 0.18, 45]);
+    trim.push([0, 6, side * 9, 45, 0.28, 0.28]);
+    for (const x of [-14, -3.5, 3.5, 14]) {
+      trim.push([x, 5.65, side * 9, 0.06, 0.5, 0.06]);
+      lamps.push([x, 5.35, side * 9, 0.7, 0.14, 0.35, 0xffe6b0]);
     }
-    return floor;
+    for (const sx of [-1, 1]) {
+      towers.push([sx * 25, 5, side * 25, 0.45, 10, 0.45, 0xffffff, side * 0.06, -sx * 0.06]);
+      heads.push([sx * 24.4, 10.2, side * 24.4, 1.8, 0.9, 0.5, 0xfff4d6, side * 0.4, -sx * 0.4]);
+    }
+  }
+  instances(unit, steel, fence, false);
+  instances(unit, steel, rails, false);
+  instances(unit, steel, trim);
+  instances(unit, steel, towers, false);
+  const bright = new THREE.MeshBasicMaterial({ toneMapped: false });
+  instances(unit, bright, lamps.concat(heads), false);
+
+  // Team light strips along the awnings and screen walls.
+  const strips = [];
+  for (const [side, colour] of [[1, CYAN], [-1, AMBER]]) {
+    strips.push([0, 3.06, side * 16.98, 9.6, 0.1, 0.06, colour], [0, 2.32, side * 15, 5.02, 0.07, 0.64, colour]);
+    for (const x of [-4.8, 4.8]) strips.push([x, 1.5, side * 16.98, 0.08, 2.6, 0.06, colour]);
+    strips.push([0, 3.6, side * (HALF - 0.02), 9, 0.18, 0.06, colour]);
+  }
+  instances(unit, bright, strips, false);
+
+  // Collision boxes as [minX, minY, minZ, maxX, maxY, maxZ].
+  const solids = BOXES.map((b) => [b.x - b.w / 2, b.y, b.z - b.d / 2, b.x + b.w / 2, b.y + b.h, b.z + b.d / 2]);
+
+  // Push a position out of walls and cover; returns the floor height underneath it.
+  function collide(pos) {
+    let ground = 0;
+    pos.x = THREE.MathUtils.clamp(pos.x, -HALF + RADIUS, HALF - RADIUS);
+    pos.z = THREE.MathUtils.clamp(pos.z, -HALF + RADIUS, HALF - RADIUS);
+    for (let i = 0; i < solids.length; i++) {
+      const b = solids[i];
+      if (b[1] >= 2.4) continue;   // overhead: walk under it
+      const left = pos.x - (b[0] - RADIUS), right = b[3] + RADIUS - pos.x;
+      const near = pos.z - (b[2] - RADIUS), far = b[5] + RADIUS - pos.z;
+      if (left <= 0 || right <= 0 || near <= 0 || far <= 0) continue;
+      if (pos.y >= b[4] - 0.25) { ground = Math.max(ground, b[4]); continue; }
+      const ox = Math.min(left, right), oz = Math.min(near, far);
+      if (ox < oz) pos.x += left < right ? -ox : ox;
+      else pos.z += near < far ? -oz : oz;
+    }
+    return ground;
   }
 
-  // Distance along a unit `dir` to the first block or the ground, or `max` for a miss.
+  // Distance along a unit `dir` to the first box or the floor, or `max` for a miss.
   // Writes the surface normal of a hit into `normal`.
   function raycast(origin, dir, max, normal) {
     let best = max;
@@ -162,18 +162,17 @@ export function createWorld(scene) {
       const t = -origin.y / dir.y;
       if (t >= 0 && t < best) { best = t; normal.set(0, 1, 0); }
     }
-    for (let i = 0; i < BLOCKS.length; i++) {
-      const b = BLOCKS[i];
+    for (let i = 0; i < solids.length; i++) {
+      const b = solids[i];
       let near = -Infinity, far = Infinity, axis = 0;
       for (let a = 0; a < 3; a++) {
-        const o = a === 0 ? origin.x - b[0] : a === 1 ? origin.y - b[3] / 2 : origin.z - b[1];
+        const o = a === 0 ? origin.x : a === 1 ? origin.y : origin.z;
         const d = a === 0 ? dir.x : a === 1 ? dir.y : dir.z;
-        const half = b[2 + a] / 2;
         if (Math.abs(d) < 1e-8) {
-          if (Math.abs(o) > half) { far = -Infinity; break; }
+          if (o < b[a] || o > b[a + 3]) { far = -Infinity; break; }
           continue;
         }
-        const t1 = (-half - o) / d, t2 = (half - o) / d;
+        const t1 = (b[a] - o) / d, t2 = (b[a + 3] - o) / d;
         const enter = Math.min(t1, t2);
         if (enter > near) { near = enter; axis = a; }
         far = Math.min(far, Math.max(t1, t2));
@@ -188,25 +187,22 @@ export function createWorld(scene) {
     return best;
   }
 
-  // `focus` is the player position: the sky and shadow area follow it.
-  function update(dt, focus) {
-    if (!focus) return;
-    sky.position.set(focus.x, 0, focus.z);
-    sun.target.position.copy(focus);
-    sun.position.set(focus.x + 14, focus.y + 22, focus.z + 9);
-  }
-
   function dispose() {
     root.traverse((o) => {
       if (o.isInstancedMesh) o.dispose();
       o.geometry?.dispose();
-      o.material?.map?.dispose();
       o.material?.dispose();
     });
+    Object.values(tex).forEach((t) => t.dispose());
     sun.dispose();
     scene.remove(root);
-    scene.fog = null;
+    scene.fog = scene.background = null;
   }
 
-  return { update, dispose, collide, raycast };
+  // `focus` is the player position: only the sky follows it.
+  function update(dt, focus) {
+    if (focus) sky.position.set(focus.x, 0, focus.z);
+  }
+
+  return { update, dispose, collide, raycast, spawns: SPAWNS, nodes: NODES };
 }

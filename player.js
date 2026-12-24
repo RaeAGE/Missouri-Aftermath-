@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { createWeapon } from './weapon.js';
 import { createAgent, HIP_Y } from './agent.js';
+import { createHealth } from './health.js';
 
 const SPEED = { walk: 5.5, sprint: 9, crouch: 2.8, aim: 3.5 };
 const JUMP_VELOCITY = 9.8, GRAVITY_UP = 28, GRAVITY_DOWN = 40;
@@ -14,8 +15,11 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);   // frame-rate independent
 // `collide(position)` may push the position out of walls; it returns the floor height there.
 export function createPlayer({ collide } = {}) {
   const model = createAgent();
+  const health = createHealth();
+  let fall = 0;
   const { group, hips, torso, head, lock, arms, legs } = model;
   group.rotation.y = Math.PI;
+  group.rotation.order = 'YXZ';   // turn first, then fall backwards
 
   // Rifle in the right hand (side -1, as the character faces +Z).
   const weapon = createWeapon();
@@ -180,7 +184,27 @@ export function createPlayer({ collide } = {}) {
     move(dt, input, cameraYaw);
     animate(dt);
     hold(dt, input, cameraPitch);
+    model.contact.visible = state.grounded && health.hp > 0;
+    // Eliminated: tip over backwards.
+    fall = health.hp > 0 ? 0 : Math.min(1, fall + dt * 2.4);
+    group.rotation.x = -Math.PI / 2 * fall * fall;
   }
 
-  return { group, update, getState: () => state, muzzle: weapon.muzzle, ammo: weapon.ammo, hasFired: () => fired };
+  // Back to a spawn point, on full health and a full magazine.
+  function reset(x, z, yaw) {
+    group.position.set(x, 0, z);
+    group.rotation.set(0, yaw, 0);
+    velocity.set(0, 0, 0);
+    Object.assign(state, {
+      grounded: true, crouching: false, sprinting: false, aiming: false,
+      speed: 0, velY: 0, crouchAmount: 0, sliding: false, slideAmount: 0,
+    });
+    slideWait = coyote = buffer = combat = raise = fall = 0;
+    fired = false;
+    weapon.ammo.mag = 30;
+    weapon.ammo.reloading = false;
+    health.reset();
+  }
+
+  return { group, update, reset, health, getState: () => state, muzzle: weapon.muzzle, ammo: weapon.ammo, hasFired: () => fired };
 }
