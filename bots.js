@@ -5,7 +5,7 @@ import { createWeapon } from './weapon.js';
 import { createHealth } from './health.js';
 import { createBrain, ENGAGE, DOWN } from './brain.js';
 
-const BODY_DAMAGE = 34, HEAD_DAMAGE = 100, SPREAD = 0.021, DUCK = 0.6;
+const BODY_DAMAGE = 34, HEAD_DAMAGE = 100, SPREAD = 0.031, DUCK = 0.6, LEAD = 0.1;
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -14,6 +14,9 @@ export function createBots(scene, world) {
   const headSphere = new THREE.Sphere(new THREE.Vector3(0, 1.76, 0), 0.2);
   const ray = new THREE.Ray(), point = new THREE.Vector3(), inverse = new THREE.Matrix4();
   const aim = new THREE.Vector3(), dir = new THREE.Vector3();
+  // Where the player was, how they are moving, and where the bot's sights are.
+  const last = new THREE.Vector3(), motion = new THREE.Vector3(), tracked = new THREE.Vector3();
+  let tracking = false;
   const muzzle = new THREE.Vector3(), end = new THREE.Vector3(), normal = new THREE.Vector3();
   const chain = new THREE.Quaternion(), aimQuat = new THREE.Quaternion(), aimEuler = new THREE.Euler();
 
@@ -40,6 +43,7 @@ export function createBots(scene, world) {
     health.reset();
     brain.reset();
     fall = flash = raise = duck = 0;
+    tracking = false;
     model.contact.visible = true;
   }
   reset();
@@ -85,10 +89,10 @@ export function createBots(scene, world) {
   function pose(dt, pitch) {
     const { hips, torso, head, arms, legs } = model;
     const [right, left] = arms;
-    raise += ((mind.state === ENGAGE ? 1 : 0) - raise) * (1 - Math.exp(-12 * dt));
+    raise += ((mind.state === ENGAGE ? 1 : 0) - raise) * (1 - Math.exp(-18 * dt));
     duck += ((mind.crouch && mind.state !== DOWN ? 1 : 0) - duck) * (1 - Math.exp(-14 * dt));
     const stride = Math.min(mind.speed / 5.5, 1);
-    phase += dt * mind.speed * 2.1;
+    phase += dt * mind.speed * 1.7;
     const swing = Math.sin(phase);
     hips.position.y = HIP_Y - duck * DUCK + Math.abs(Math.cos(phase)) * 0.05 * stride;
     torso.rotation.set(duck * 0.3, lerp(-0.35, -0.5, raise), 0);
@@ -107,18 +111,38 @@ export function createBots(scene, world) {
     weapon.root.quaternion.copy(chain).multiply(aimQuat);
   }
 
+  // Smooth tracking, aimed a little ahead of the player's movement.
+  function track(dt, player) {
+    if (!tracking) {
+      tracking = true;
+      last.copy(player);
+      tracked.copy(player);
+      motion.set(0, 0, 0);
+    }
+    if (dt <= 0) return;
+    aim.subVectors(player, last).divideScalar(dt);
+    last.copy(player);
+    if (aim.lengthSq() > 900) aim.set(0, 0, 0);   // a respawn, not movement
+    motion.lerp(aim, 1 - Math.exp(-10 * dt));
+    aim.copy(player).addScaledVector(motion, LEAD);
+    tracked.lerp(aim, 1 - Math.exp(-14 * dt));
+  }
+
   // One bullet at the player's chest with random spread: wider while moving, tightest at mid-range.
   function fire(player, chest, halfHeight, onShot) {
     weapon.muzzle.getWorldPosition(muzzle);
-    aim.set(player.x, chest, player.z);
+    aim.set(tracked.x, chest, tracked.z);
     const range = muzzle.distanceTo(aim), mid = 1 - 0.3 * Math.exp(-(((range - 12) / 7) ** 2));
-    const spread = SPREAD * (mind.speed > 0 ? 1.6 : 1) * mid * range;
+    const spread = SPREAD * (mind.speed > 1 ? 1.5 : 1) * mid * range;
     const side = (Math.random() - 0.5) * 2 * spread, rise = (Math.random() - 0.5) * 2 * spread;
     dir.subVectors(aim, muzzle).normalize();
     aim.x -= dir.z * side;
     aim.z += dir.x * side;
     aim.y += rise;
-    const onTarget = Math.abs(side) < 0.33 && Math.abs(rise) < halfHeight;
+    // A hit needs the bullet's line to pass through the player, so sharp direction changes dodge.
+    dir.subVectors(aim, muzzle).setY(0).normalize();
+    const miss = Math.abs((player.x - muzzle.x) * dir.z - (player.z - muzzle.z) * dir.x);
+    const onTarget = miss < 0.33 && Math.abs(rise) < halfHeight;
     dir.subVectors(aim, muzzle);
     const reach = dir.length() + (onTarget ? 0 : 8);
     dir.normalize();
@@ -133,6 +157,7 @@ export function createBots(scene, world) {
     flash = Math.max(0, flash - dt);
     for (let j = 0; j < model.cloth.length; j++) model.cloth[j].emissive.setHex(flash > 0 ? 0x777777 : 0);
     const chest = player.y + 1.2 - crouch * 0.4, halfHeight = 0.6 - crouch * 0.25;
+    track(dt, player);
 
     if (mind.state === DOWN) {
       mind.speed = 0;

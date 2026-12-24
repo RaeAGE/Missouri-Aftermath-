@@ -98,7 +98,7 @@ function update(dt) {
   right.set(-forward.z, 0, forward.x);
   look.set(forward.x * Math.cos(pitch), -Math.sin(pitch), forward.z * Math.cos(pitch));
   head.copy(player.group.position);
-  head.y += 1.7 - player.getState().crouchAmount * 0.4 - player.getState().slideAmount * 0.3;
+  head.y += 1.7 - player.getState().crouchAmount * 0.4 - player.getState().slideAmount * 0.55;
   // Walls pull the camera in: first the shoulder offset, then the distance behind.
   const shoulder = 0.8 - aim * 0.15;
   pivot.copy(head).addScaledVector(right, Math.max(0, world.raycast(head, right, shoulder + 0.2, normal) - 0.2));
@@ -109,7 +109,7 @@ function update(dt) {
   aimPoint.copy(pivot).addScaledVector(look, 12);
   camera.lookAt(aimPoint);
   camera.rotateZ(player.getState().slideAmount * 0.035);
-  const fov = 65 - aim * 15;
+  const fov = 65 - aim * 15 + player.getState().slideAmount * 10;
   if (Math.abs(camera.fov - fov) > 0.05) {
     camera.fov = fov;
     camera.updateProjectionMatrix();
