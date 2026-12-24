@@ -10,21 +10,22 @@ Flexible File Structure (Grow as needed)
 - Current Files (always list exact exports so files don't need to be re-read):
   - index.html — page shell, importmap, error capture, HUD containers (no exports)
   - styles.css — fullscreen layout, debug HUD (no exports)
-  - controls.js — exports createControls(canvas) → { state, update(), endFrame(), setDeadzone(v) }; state: mode, moveX, moveY, lookX, lookY, lookDX, lookDY, A, B, X, Y, L3, LT, RT, LB, RB, R3, dpadUp, dpadDown, dpadLeft, dpadRight, jumpPressed, slideTap, reloadPressed, menuPressed, confirmPressed, toggleDebug, pad, lastButton
-  - player.js — exports createPlayer({ collide }?) → { group, update(dt, input, cameraYaw, cameraPitch), reset(x, z, yaw), health, getState(), muzzle, ammo, hasFired() }; collide(position) returns floor height; getState(): grounded, crouching, sprinting, aiming, speed, velY, crouchAmount, sliding, slideAmount
+  - controls.js — exports createControls(canvas) → { state, update(), endFrame(), setDeadzone(v) }; state: mode, moveX, moveY, lookX, lookY, lookDX, lookDY, A, B, X, Y, L3, LT, RT, LB, RB, R3, dpadUp, dpadDown, dpadLeft, dpadRight, jumpPressed, reloadPressed, menuPressed, confirmPressed, toggleDebug, pad, lastButton
+  - player.js — exports createPlayer({ collide }?) → { group, update(dt, input, cameraYaw, cameraPitch), reset(x, z, yaw), health, getState(), muzzle, ammo, hasFired() }; collide(position) returns floor height; getState(): grounded, crouching, sprinting, aiming, speed, velY, crouchAmount, sliding, slideAmount, stamina, winded
   - world.js — exports createWorld(scene) → { update(dt, focus), dispose(), collide(position), raycast(origin, dir, max, normal), spawns, nodes }; arena rendering, sky, fog, lights and collision; collide returns floor height
   - main.js — entry point: renderer, scene, camera, over-shoulder camera, tone mapping, debug HUD, 60fps loop (no exports)
   - weapon.js — exports createWeapon() → { root, muzzle, ammo: { mag, reserve, reloading, progress }, update(dt, trigger, steady, stride, phase, time, reload) → fired }
   - effects.js — exports createEffects(scene) → { tracer(from, to, hostile?), impact(point, normal, mark?), popup(point, head), hitSound(head), reloadSound(), shot(volume?), update(dt) }; pools, synthesized gunshot and hit sounds, audio unlock
   - settings.js — exports createSettings(root, onChange) → { values: { look, ads, deadzone, mouse, invertY }, update(input, dt) → blocksGameInput }; menu overlay, saved to localStorage
   - agent.js — exports createAgent(colors? { jacket, pants, trim }) → { group, hips, torso, head, lock, arms, legs, contact, cloth }, HIP_Y; model shared by player and bot, parts merged per joint
-  - bots.js — exports createBots(scene, world) → { raycast(origin, dir, max) → distance, damage() → { head, amount, killed } | null, update(dt, playerPos, crouchAmount, onShot(from, to, hitPlayer, hitWall, normal, distance)), reset(), health }; the single duel bot: body, hitboxes, pose, shooting
-  - brain.js — exports createBrain(world, health) → { out: { state, sees, face, speed, crouch, shots, wait, strafe }, update(dt, pos, playerPos, chestHeight), reset(), burstPause() }, PATROL, ENGAGE, COVER, DOWN; duel bot AI
+  - bots.js — exports createBots(scene, world) → { raycast(origin, dir, max) → distance, damage() → { head, amount, killed } | null, update(dt, playerPos, crouchAmount, onShot(from, to, hitPlayer, hitWall, normal, distance), playerHealth), reset(), health }; the single duel bot: body, hitboxes, pose, shooting
+  - brain.js — exports createBrain(world, health) → { out: { state, sees, face, speed, crouch, shots, wait, strafe }, update(dt, pos, playerPos, chestHeight, ammo, playerHealth), reset(), burstPause() }, PATROL, ENGAGE, COVER, DOWN, PUSH; duel bot AI
+  - cover.js — exports createCover(world) → { out: { x, z, peekX, peekZ, found }, find(pos, playerPos, reach, avoidX?, avoidZ?) → found }; cover and peek spots
   - nav.js — exports createNav(world) → { nodes, links, walkable(ax, az, bx, bz), nearest(x, z), route(x, z, goal, path) → count }; bot path finding
   - health.js — exports createHealth({ maxHp, regenDelay, regenRate }?) → { hp, maxHp, timeSinceDamage, regenerating, damage(amount) → eliminated, update(dt), reset() }; attach to every character
   - arena.js — exports HALF, SPAWNS, BOXES, NODES; mirrored arena layout data
   - textures.js — exports createTextures() → { floor, wall, wallBump, metal, ribs, wood, woodBump }; procedural canvas textures
-  - hud.js — exports createHud({ onReload }?) → { health(health), ammo(ammo), score(you, bot, banner?), hurt(), marker(head), debug(now, input) }
+  - hud.js — exports createHud({ onReload }?) → { health(health), stamina(playerState), ammo(ammo), score(you, bot, banner?), hurt(), marker(head), debug(now, input) }
   - (Add filename.js — exports ... whenever a new file is created)
 60 FPS Performance & Game Quality Guardrails
 - Renderer Caps: Clamp renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)), set antialias: false and powerPreference: 'high-performance'. Use at most 1 shadow-casting directional light (1024x1024 shadow map max) and avoid heavy post-processing passes.

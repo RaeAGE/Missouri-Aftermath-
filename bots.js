@@ -5,7 +5,7 @@ import { createWeapon } from './weapon.js';
 import { createHealth } from './health.js';
 import { createBrain, ENGAGE, DOWN } from './brain.js';
 
-const BODY_DAMAGE = 34, HEAD_DAMAGE = 100, SPREAD = 0.028, DUCK = 0.45;
+const BODY_DAMAGE = 34, HEAD_DAMAGE = 100, SPREAD = 0.021, DUCK = 0.6;
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -33,6 +33,8 @@ export function createBots(scene, world) {
 
   function reset() {
     const { x, z } = world.spawns.bot;
+    weapon.ammo.mag = 30;
+    weapon.ammo.reloading = false;
     group.position.set(x, 0, z);
     group.rotation.set(0, 0, 0);
     health.reset();
@@ -93,8 +95,8 @@ export function createBots(scene, world) {
     head.rotation.set(-duck * 0.25, -torso.rotation.y, 0);
     for (let i = 0; i < 2; i++) {
       const leg = legs[i];
-      leg.hip.rotation.x = swing * leg.side * 0.75 * stride - duck * 1.15;
-      leg.knee.rotation.x = Math.max(0, Math.cos(phase) * leg.side) * 1.1 * stride + duck * 2.0;
+      leg.hip.rotation.x = swing * leg.side * 0.75 * stride - duck * 1.35;
+      leg.knee.rotation.x = Math.max(0, Math.cos(phase) * leg.side) * 1.1 * stride + duck * 2.35;
     }
     right.shoulder.rotation.set(lerp(-0.15, -0.9 + pitch * 0.8, raise), 0, lerp(-0.25, 0.35, raise));
     right.elbow.rotation.x = lerp(-0.9, -1.2, raise);
@@ -105,11 +107,12 @@ export function createBots(scene, world) {
     weapon.root.quaternion.copy(chain).multiply(aimQuat);
   }
 
-  // One bullet at the player's chest with random spread, wider while moving.
+  // One bullet at the player's chest with random spread: wider while moving, tightest at mid-range.
   function fire(player, chest, halfHeight, onShot) {
     weapon.muzzle.getWorldPosition(muzzle);
     aim.set(player.x, chest, player.z);
-    const spread = SPREAD * (mind.speed > 0 ? 1.7 : 1) * muzzle.distanceTo(aim);
+    const range = muzzle.distanceTo(aim), mid = 1 - 0.3 * Math.exp(-(((range - 12) / 7) ** 2));
+    const spread = SPREAD * (mind.speed > 0 ? 1.6 : 1) * mid * range;
     const side = (Math.random() - 0.5) * 2 * spread, rise = (Math.random() - 0.5) * 2 * spread;
     dir.subVectors(aim, muzzle).normalize();
     aim.x -= dir.z * side;
@@ -125,7 +128,7 @@ export function createBots(scene, world) {
     onShot(muzzle, end, onTarget && !blocked, blocked, normal, muzzle.distanceTo(player));
   }
 
-  function update(dt, player, crouch, onShot) {
+  function update(dt, player, crouch, onShot, foe) {
     time += dt;
     flash = Math.max(0, flash - dt);
     for (let j = 0; j < model.cloth.length; j++) model.cloth[j].emissive.setHex(flash > 0 ? 0x777777 : 0);
@@ -136,9 +139,9 @@ export function createBots(scene, world) {
       fall = Math.min(1, fall + dt * 2.4);
     } else {
       health.update(dt);
-      brain.update(dt, group.position, player, chest);
+      brain.update(dt, group.position, player, chest, weapon.ammo, foe);
       const turn = Math.atan2(Math.sin(mind.face - group.rotation.y), Math.cos(mind.face - group.rotation.y));
-      group.rotation.y += turn * (1 - Math.exp(-11 * dt));
+      group.rotation.y += turn * (1 - Math.exp(-16 * dt));
     }
     group.rotation.x = -Math.PI / 2 * fall * fall;
 
@@ -148,7 +151,7 @@ export function createBots(scene, world) {
 
     const trigger = mind.state === ENGAGE && mind.shots > 0 && raise > 0.8;
     // The bot reloads as soon as a lull finds its magazine low.
-    if (weapon.update(dt, trigger, 1, 0, 0, time, mind.state !== ENGAGE && weapon.ammo.mag < 20)) {
+    if (weapon.update(dt, trigger, 1, 0, 0, time, (mind.state !== ENGAGE && weapon.ammo.mag < 20) || weapon.ammo.mag === 0)) {
       fire(player, chest, halfHeight, onShot);
       if (mind.shots > 0 && --mind.shots === 0) mind.wait = brain.burstPause();
     }

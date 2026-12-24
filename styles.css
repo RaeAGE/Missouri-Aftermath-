@@ -60,6 +60,9 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
 #health-bar { height: 100%; background: #5ff5c8; transform-origin: left; }
 #health.mid { border-color: #ffb43a; }
 #health.mid #health-bar { background: #ffb43a; }
+#stamina { height: 3px; margin-top: 4px; background: rgba(255, 255, 255, 0.14); }
+#stamina-bar { height: 100%; background: linear-gradient(90deg, #7fe4ff, #fff); transform-origin: left; }
+#stamina.winded { opacity: 0.45; }
 #health.low { border-color: #ff4655; }
 #health.low #health-bar { background: #ff4655; }
 #health.regen #health-bar { animation: pulse 1s ease-in-out infinite alternate; }

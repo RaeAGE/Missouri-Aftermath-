@@ -6,7 +6,8 @@ export function createHud({ onReload } = {}) {
   const hurtEl = $('hurt'), markerEl = $('marker');
   const ammoEl = $('ammo'), magEl = $('ammo-mag'), reserveEl = $('ammo-reserve');
   const youEl = $('score-you'), botEl = $('score-bot'), bannerEl = $('banner');
-  let shownHp = -1, shownRegen = false, shownMag = -1, shownReload = false;
+  let shownHp = -1, shownRegen = false, shownMag = -1, shownReload = false, shownStamina = -1, shownWinded = false;
+  const staminaEl = $('stamina'), staminaBar = $('stamina-bar');
 
   // Restarts a CSS animation; only called on hits.
   function flash(el, className) {
@@ -28,6 +29,17 @@ export function createHud({ onReload } = {}) {
     healthBar.style.transform = `scaleX(${whole / maxHp})`;
     healthEl.classList.toggle('mid', whole <= 60 && whole > 30);
     healthEl.classList.toggle('low', whole <= 30);
+  }
+
+  function stamina({ stamina: value, winded }) {
+    const whole = Math.round(value);
+    if (winded !== shownWinded) {
+      shownWinded = winded;
+      staminaEl.classList.toggle('winded', winded);
+    }
+    if (whole === shownStamina) return;
+    shownStamina = whole;
+    staminaBar.style.transform = `scaleX(${whole / 100})`;
   }
 
   function ammo({ mag, reserve, reloading }) {
@@ -77,7 +89,7 @@ export function createHud({ onReload } = {}) {
   }
 
   return {
-    health, ammo, score, debug,
+    health, stamina, ammo, score, debug,
     hurt: () => flash(hurtEl, 'on'),
     marker: (head) => flash(markerEl, head ? 'head' : 'body'),
   };

@@ -60,7 +60,7 @@ const settings = createSettings(document.getElementById('settings'), (v) => cont
 // What the game sees while the menu is open: nothing held.
 const idle = {
   mode: 'gamepad', moveX: 0, moveY: 0, lookX: 0, lookY: 0, lookDX: 0, lookDY: 0, LT: 0, RT: 0,
-  B: false, L3: false, jumpPressed: false, slideTap: false, reloadPressed: false,
+  B: false, L3: false, jumpPressed: false, reloadPressed: false,
 };
 let yaw = 0, pitch = 0.1, aim = 0, shake = 0, clock = 0;
 const RANGE = 120;
@@ -125,11 +125,12 @@ function update(dt) {
 
   effects.update(dt);
   if (!paused) {   // the duel, regeneration and round timer pause with the menu
-    bot.update(dt, player.group.position, player.getState().crouchAmount, botShot);
+    bot.update(dt, player.group.position, player.getState().crouchAmount, botShot, player.health);
     player.health.update(dt);
     if (roundBreak > 0 && (roundBreak -= dt) <= 0) newRound();
   }
   hud.health(player.health);
+  hud.stamina(player.getState());
   world.update(dt, player.group.position);
 }
 
