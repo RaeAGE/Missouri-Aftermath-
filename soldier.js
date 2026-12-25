@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { HELD } from './weapon.js';
 import { reach, rotateWorld, setWorldQuaternion } from './ik.js';
 
 const HEIGHT = 1.94, AIM_Y = 1.45;
@@ -12,18 +13,20 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const CLIPS = { idle: 'Idle_Gun', walk: 'Walk', run: 'Run', back: 'Run_Back', left: 'Run_Left', right: 'Run_Right', hit: 'HitRecieve', death: 'Death' };
 
-export function createSoldier(weapon, { uniform = 0x3f6fae } = {}) {
+export const UNIFORMS = { blue: 0x3f6fae, red: 0xa8423a };
+
+export function createSoldier(weapon) {
   const group = new THREE.Group();
   const contact = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95),
     new THREE.MeshBasicMaterial({ map: shade(), transparent: true, depthWrite: false }));
   contact.rotation.x = -Math.PI / 2;
   contact.position.y = 0.015;
-  weapon.root.scale.setScalar(1.45);
+  weapon.root.scale.setScalar(HELD);
   group.add(contact, weapon.root);
   // What the owner wants the body to do; filled in every frame, then animate() is called.
   const pose = { vx: 0, vz: 0, drop: 0, lean: 0, slide: 0, air: 0, raise: 0, pitch: 0, fall: 0, hit: 0 };
 
-  const cloth = [];
+  const cloth = [], jacket = new THREE.Color(UNIFORMS.blue);
   let rig = null, phase = 0, time = 0;
 
   source.then((gltf) => { rig = build(gltf); });
@@ -39,7 +42,9 @@ export function createSoldier(weapon, { uniform = 0x3f6fae } = {}) {
         material = mesh.material.clone();
         material.metalness = 0.05;
         material.roughness = 0.75;
-        if (material.name === 'Swat') material.color.set(uniform);
+        if (material.name === 'Swat') {
+          material.color = jacket;   // shared, so setUniform() recolours it
+        }
         if (material.name === 'Swat_Black') material.color.set(0x34383f);
         painted.set(mesh.material, material);
         cloth.push(material);
@@ -174,10 +179,12 @@ export function createSoldier(weapon, { uniform = 0x3f6fae } = {}) {
   function holdRifle(bones) {
     const r = pose.raise, cant = pose.slide * (1 - r), bob = Math.sin(phase * Math.PI * 4) * 0.02 * (1 - r);
     const sink = pose.drop + pose.lean * 0.12;
+    // Handguns are pushed out at arm's length, on the centre line.
+    const out = weapon.hold.short ? r : 0;
     weapon.root.position.set(
-      lerp(-0.17, -0.11, r),
+      lerp(-0.17, -0.11, r) + out * 0.06,
       lerp(1.15 + bob, AIM_Y - Math.sin(pose.pitch) * 0.2, r) - sink,
-      lerp(0.2, 0.2 * Math.cos(pose.pitch), r) + pose.lean * 0.2);
+      lerp(0.2, 0.2 * Math.cos(pose.pitch), r) + pose.lean * 0.2 + out * 0.22);
     weapon.root.quaternion.setFromEuler(euler.set(
       lerp(0.6, pose.pitch, r) - 0.25 * cant, lerp(0.35, 0, r) + 0.6 * cant, 0.4 * cant));
     const body = weapon.root.children[0];
@@ -186,7 +193,7 @@ export function createSoldier(weapon, { uniform = 0x3f6fae } = {}) {
     // Right hand on the grip: fingers forward, thumb up.
     hand(bones.right, body, 0, -0.01, -0.005, -0.015, 0.005, -0.06, 0, -0.3, 1, 0, 1, 0, -1, -0.8, -0.3);
     // Left hand under the handguard: fingers across, thumb forward.
-    hand(bones.left, body, 0, 0.02, 0.14, 0.055, -0.035, -0.02, -1, 0.25, 0.3, 0, 0, 1, 1, -1, 0);
+    hand(bones.left, body, 0, weapon.hold.y, weapon.hold.z, 0.055, -0.035, -0.02, -1, 0.25, 0.3, 0, 0, 1, 1, -1, 0);
   }
 
   // Grip point and wrist offset are in the rifle's space, the elbow pole in the soldier's.
@@ -203,7 +210,9 @@ export function createSoldier(weapon, { uniform = 0x3f6fae } = {}) {
     for (let i = 0; i < cloth.length; i++) cloth[i].emissive.setHex(on ? 0x777777 : 0);
   }
 
-  return { group, contact, pose, animate, flash };
+  const setUniform = (team) => { jacket.setHex(UNIFORMS[team]); };
+
+  return { group, contact, pose, animate, flash, setUniform };
 }
 
 const bx = new THREE.Vector3(), by = new THREE.Vector3(), bz = new THREE.Vector3(), matrix = new THREE.Matrix4();

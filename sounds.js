@@ -1,0 +1,81 @@
+// All audio: recorded gunshots, reloads, hits and footsteps (CC0, see assets/CREDITS.md).
+const NAMES = [
+  'ak1', 'ak2', 'ar1', 'ar2', 'bullpup1', 'bullpup2', 'smg1', 'smg2', 'shotgun1', 'shotgun2', 'sawed1', 'sniper1', 'sniper2',
+  'pistol1', 'pistol2', 'revolver1', 'magout', 'magin', 'rack', 'pump', 'hit', 'head', 'wall', 'click', 'step1', 'step2', 'step3', 'step4',
+];
+
+export function createSounds() {
+  let audio = null, out = null, step = 0;
+  const clips = Object.create(null);   // name → { buffer, start }
+
+  async function load(name) {
+    const file = await fetch(`./assets/sounds/${name}.mp3`);
+    if (!file.ok) throw new Error(`sound ${name}: ${file.status}`);
+    const buffer = await audio.decodeAudioData(await file.arrayBuffer());
+    // MP3s begin with a sliver of silence; skip it so shots are instant.
+    const data = buffer.getChannelData(0);
+    let i = 0;
+    while (i < data.length && Math.abs(data[i]) < 0.02) i++;
+    clips[name] = { buffer, start: Math.max(0, i / buffer.sampleRate - 0.001) };
+  }
+
+  // Browsers only allow sound after the player's first input.
+  function unlock() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audio) {
+      audio = new Ctx();
+      out = audio.createDynamicsCompressor();
+      out.threshold.value = -10;
+      out.connect(audio.destination);
+      for (const name of NAMES) load(name).catch((e) => console.warn(e.message));
+    }
+    if (audio.state === 'suspended') audio.resume().catch(() => {});
+  }
+  addEventListener('pointerdown', unlock);
+  addEventListener('keydown', unlock);
+
+  // Sources are single-use in Web Audio, so each sound makes a few short-lived nodes.
+  function play(name, volume, delay = 0, rate = 1, cutoff = 0) {
+    unlock();
+    const clip = clips[name];
+    if (!clip || audio.state !== 'running') return;
+    const source = audio.createBufferSource(), gain = audio.createGain();
+    source.buffer = clip.buffer;
+    source.playbackRate.value = rate;
+    gain.gain.value = volume;
+    if (cutoff) {
+      const filter = audio.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = cutoff;
+      source.connect(filter).connect(gain);
+    } else source.connect(gain);
+    gain.connect(out);
+    source.start(audio.currentTime + delay, clip.start);
+  }
+
+  // Far-off shots are quieter and duller. Each gun is pitched a touch differently.
+  function shot(gun, distance = 0) {
+    const name = gun.sound[Math.random() * gun.sound.length | 0];
+    const pitch = 0.94 + (gun.id * 7 % 13) / 100 + (Math.random() - 0.5) * 0.04;
+    play(name, distance ? Math.max(0.12, 0.6 - distance * 0.013) : 0.75, 0, pitch, distance ? Math.max(1400, 9000 - distance * 220) : 0);
+    if (gun.after && !distance) play(gun.after, 0.4, Math.min(0.4, 0.45 / gun.rate));
+  }
+
+  function reload(seconds) {
+    play('magout', 0.6, 0.08);
+    play('magin', 0.7, seconds * 0.55);
+    play('rack', 0.6, Math.max(0, seconds - 0.4));
+  }
+
+  return {
+    unlock, shot, reload,
+    hit(head) {
+      play('hit', 0.8);
+      if (head) play('head', 0.5, 0, 1.6);
+    },
+    wall: (distance) => play('wall', Math.max(0.05, 0.3 - distance * 0.01), 0, 0.9 + Math.random() * 0.3),
+    footstep: (volume) => play(`step${(step = step % 4 + 1)}`, volume, 0, 0.92 + Math.random() * 0.16),
+    click: () => play('click', 0.35),
+  };
+}

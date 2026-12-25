@@ -7,6 +7,8 @@ export function createHud({ onReload } = {}) {
   const ammoEl = $('ammo'), magEl = $('ammo-mag'), reserveEl = $('ammo-reserve');
   const youEl = $('score-you'), botEl = $('score-bot'), bannerEl = $('banner');
   let shownHp = -1, shownRegen = false, shownMag = -1, shownReload = false, shownStamina = -1, shownWinded = false;
+  const ringEl = $('spread'), gunEl = $('ammo-gun');
+  let shownSpread = -1;
   const staminaEl = $('stamina'), staminaBar = $('stamina-bar');
 
   // Restarts a CSS animation; only called on hits.
@@ -42,19 +44,33 @@ export function createHud({ onReload } = {}) {
     staminaBar.style.transform = `scaleX(${whole / 100})`;
   }
 
-  function ammo({ mag, reserve, reloading }) {
+  function ammo({ mag, size, reserve, reloading, seconds }) {
     if (mag !== shownMag) {
       shownMag = mag;
       magEl.textContent = mag;
       reserveEl.textContent = `/ ${reserve}`;
-      ammoEl.classList.toggle('low', mag < 6);
+      ammoEl.classList.toggle('low', mag <= size * 0.2);
     }
     if (reloading !== shownReload) {
       shownReload = reloading;
       ammoEl.classList.toggle('reloading', reloading);
-      if (reloading) onReload?.();
+      if (reloading) {
+        ammoEl.style.setProperty('--reload', `${seconds}s`);
+        onReload?.(seconds);
+      }
     }
   }
+
+  // The ring shows where the next shot can land: `radius` in pixels.
+  function spread(radius) {
+    const whole = Math.round(radius);
+    if (whole === shownSpread) return;
+    shownSpread = whole;
+    ringEl.style.width = ringEl.style.height = `${whole * 2}px`;
+    ringEl.classList.toggle('tight', whole < 5);
+  }
+
+  function gunName(name) { gunEl.textContent = name; }
 
   function score(you, bot, banner = '') {
     youEl.textContent = you;
@@ -89,7 +105,7 @@ export function createHud({ onReload } = {}) {
   }
 
   return {
-    health, stamina, ammo, score, debug,
+    health, stamina, ammo, score, spread, gunName, debug,
     hurt: () => flash(hurtEl, 'on'),
     marker: (head) => flash(markerEl, head ? 'head' : 'body'),
   };

@@ -1,7 +1,7 @@
-// Pooled tracers, sparks and impact marks, plus the synthesized gunshot.
+// Pooled tracers, sparks and impact marks, plus damage numbers.
 import * as THREE from 'three';
 
-const TRACERS = 24, SPARKS = 64, DECALS = 32, PER_HIT = 8;
+const TRACERS = 32, SPARKS = 64, DECALS = 32, PER_HIT = 8;
 
 export function createEffects(scene) {
   const box = new THREE.BoxGeometry(1, 1, 1);
@@ -44,79 +44,36 @@ export function createEffects(scene) {
     t.mesh.quaternion.setFromUnitVectors(Z, t.dir);
   }
 
-  // Damage pop-ups: textures are drawn once, sprites are reused, size is constant on screen.
-  function label(text, colour) {
+  // Damage pop-ups: each sprite owns a canvas that is redrawn on a hit. Size is constant on screen.
+  const popups = Array.from({ length: 8 }, () => {
     const c = document.createElement('canvas');
     c.width = 256; c.height = 64;
-    const g = c.getContext('2d');
-    g.font = 'bold 42px system-ui, sans-serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineWidth = 7; g.strokeStyle = '#101622'; g.strokeText(text, 128, 32);
-    g.fillStyle = colour; g.fillText(text, 128, 32);
-    const texture = new THREE.CanvasTexture(c);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
-  }
-  const bodyLabel = label('34', '#ffffff'), headLabel = label('HEADSHOT', '#ffd23d');
-  const popups = Array.from({ length: 8 }, () => {
+    const pen = c.getContext('2d'), map = new THREE.CanvasTexture(c);
+    pen.font = 'bold 42px system-ui, sans-serif';
+    pen.textAlign = 'center'; pen.textBaseline = 'middle';
+    pen.lineWidth = 7; pen.strokeStyle = '#101622';
+    map.colorSpace = THREE.SRGBColorSpace;
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: bodyLabel, sizeAttenuation: false, depthTest: false, transparent: true, toneMapped: false,
+      map, sizeAttenuation: false, depthTest: false, transparent: true, toneMapped: false,
     }));
     sprite.scale.set(0.2, 0.05, 1);
     sprite.visible = false;
     scene.add(sprite);
-    return { sprite, life: 0 };
+    return { sprite, pen, map, life: 0 };
   });
   let nextPopup = 0;
 
-  function popup(point, head) {
+  function popup(point, head, amount) {
     const p = popups[nextPopup++ % popups.length];
-    p.sprite.material.map = head ? headLabel : bodyLabel;
+    p.pen.clearRect(0, 0, 256, 64);
+    p.pen.strokeText(amount, 128, 32);
+    p.pen.fillStyle = head ? '#ffd23d' : '#ffffff';
+    p.pen.fillText(amount, 128, 32);
+    p.map.needsUpdate = true;
     p.sprite.position.copy(point);
     p.sprite.position.y += 0.25;
     p.sprite.visible = true;
     p.life = 0.7;
-  }
-
-  // Body hits thud; headshots ring with two inharmonic partials.
-  function tone(type, from, to, volume, length) {
-    const t = audio.currentTime;
-    const osc = audio.createOscillator(), gain = audio.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(from, t);
-    osc.frequency.exponentialRampToValueAtTime(to, t + length);
-    gain.gain.setValueAtTime(volume, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + length);
-    osc.connect(gain).connect(out);
-    osc.start(t);
-    osc.stop(t + length + 0.01);
-  }
-
-  function hitSound(head) {
-    if (!audio || audio.state !== 'running') return;
-    if (head) {
-      tone('triangle', 2350, 2300, 0.4, 0.35);
-      tone('sine', 3730, 3690, 0.2, 0.22);
-    } else tone('sine', 420, 140, 0.45, 0.08);
-  }
-
-  // Three filtered clicks: magazine out, magazine in, then the slide.
-  function reloadSound() {
-    unlock();
-    if (!audio || audio.state !== 'running') return;
-    for (let i = 0; i < 3; i++) {
-      const t = audio.currentTime + (i === 0 ? 0.05 : i === 1 ? 0.75 : 1.18);
-      const click = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain();
-      click.buffer = noise;
-      filter.type = 'bandpass';
-      filter.frequency.value = i === 2 ? 2600 : 1500;
-      filter.Q.value = 3;
-      gain.gain.setValueAtTime(0.7, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + (i === 2 ? 0.11 : 0.05));
-      click.connect(filter).connect(gain).connect(out);
-      click.start(t);
-      click.stop(t + 0.13);
-    }
   }
 
   // `mark` leaves a bullet mark: off for targets, which move.
@@ -135,46 +92,6 @@ export function createEffects(scene) {
       vel[j + 2] = normal.z * 3 + (Math.random() - 0.5) * 4;
       life[i] = 0.18 + Math.random() * 0.14;
     }
-  }
-
-  // Web Audio: the context must be started by user input; the noise burst is built once.
-  let audio = null, out = null, noise = null;
-  function unlock() {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    if (!audio) {
-      audio = new Ctx();
-      out = audio.createDynamicsCompressor();
-      out.connect(audio.destination);
-      noise = audio.createBuffer(1, Math.floor(audio.sampleRate * 0.14), audio.sampleRate);
-      const data = noise.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 3);
-    }
-    if (audio.state === 'suspended') audio.resume().catch(() => {});
-  }
-  addEventListener('pointerdown', unlock);
-  addEventListener('keydown', unlock);
-
-  // Sources are single-use in Web Audio, so each shot makes a few short-lived nodes.
-  function shot(volume = 1) {
-    unlock();
-    if (!audio || audio.state !== 'running') return;
-    const t = audio.currentTime;
-    const crack = audio.createBufferSource(), crackGain = audio.createGain();
-    crack.buffer = noise;
-    crack.playbackRate.value = 0.9 + Math.random() * 0.2;
-    crackGain.gain.value = 0.35 * volume;
-    crack.connect(crackGain).connect(out);
-    crack.start(t);
-    const thump = audio.createOscillator(), thumpGain = audio.createGain();
-    thump.type = 'square';
-    thump.frequency.setValueAtTime(190, t);
-    thump.frequency.exponentialRampToValueAtTime(48, t + 0.09);
-    thumpGain.gain.setValueAtTime(0.22 * volume, t);
-    thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
-    thump.connect(thumpGain).connect(out);
-    thump.start(t);
-    thump.stop(t + 0.11);
   }
 
   function update(dt) {
@@ -210,5 +127,5 @@ export function createEffects(scene) {
     }
   }
 
-  return { tracer, impact, popup, hitSound, reloadSound, shot, update };
+  return { tracer, impact, popup, update };
 }

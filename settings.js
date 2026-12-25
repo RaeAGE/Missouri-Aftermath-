@@ -9,10 +9,11 @@ const ROWS = [
   { key: 'mouse', name: 'Mouse Sensitivity', min: 0.2, max: 3, step: 0.1, format: times },
   { key: 'invertY', name: 'Invert Y', min: 0, max: 1, step: 1, format: (v) => (v ? 'On' : 'Off') },
   { name: 'Reset to Defaults' },
+  { name: 'Change Color / Gun', leave: true },
 ];
 const REPEAT_DELAY = 0.4, REPEAT = 0.1;
 
-export function createSettings(root, onChange) {
+export function createSettings(root, onChange, onLeave) {
   const values = { ...DEFAULTS };
   const clamp = (row, v) => Math.round(Math.min(row.max, Math.max(row.min, v)) * 100) / 100;
   try {
@@ -78,7 +79,11 @@ export function createSettings(root, onChange) {
       const next = clamp(row, values[row.key] + (step === 4 ? row.step : -row.step));
       if (next !== values[row.key]) { values[row.key] = next; changed(); }
     }
-    if (input.confirmPressed && !ROWS[selected].key) { Object.assign(values, DEFAULTS); changed(); }
+    if (input.confirmPressed && ROWS[selected].leave) {
+      open = waitRelease = false;
+      root.classList.remove('open');
+      onLeave();
+    } else if (input.confirmPressed && !ROWS[selected].key) { Object.assign(values, DEFAULTS); changed(); }
     return true;
   }
 

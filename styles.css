@@ -21,8 +21,8 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
   color: #ece8e1; font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 #score span { padding: 6px 14px; background: rgba(10, 16, 28, 0.72); }
-#score .you { border-bottom: 3px solid #28d8ff; }
-#score .bot { border-bottom: 3px solid #ff4a1f; }
+#score .you, .red #score .bot { border-bottom: 3px solid #28d8ff; }
+#score .bot, .red #score .you { border-bottom: 3px solid #ff4a1f; }
 #banner {
   position: absolute; top: 22%; width: 100%; text-align: center; color: #fff;
   font-size: 26px; font-weight: 700; letter-spacing: 0.25em; text-shadow: 0 2px 8px #000;
@@ -39,7 +39,7 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
 #ammo-status { font-size: 12px; letter-spacing: 0.2em; }
 #ammo-bar { height: 3px; margin-top: 4px; background: #ff4655; transform-origin: left; }
 #ammo.reloading #ammo-status, #ammo.reloading #ammo-bar { visibility: visible; }
-#ammo.reloading #ammo-bar { animation: reload 1.4s linear forwards; }
+#ammo.reloading #ammo-bar { animation: reload var(--reload, 1.4s) linear forwards; }
 @keyframes reload { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 #settings {
   display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
@@ -86,3 +86,51 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
 #marker.body { animation: fade 0.18s ease-in; }
 #marker.head { color: #ffc22e; filter: drop-shadow(0 0 3px #ff2b2b); transform: scale(1.35); animation: fade 0.28s ease-in; }
 @keyframes fade { from { opacity: 1; } to { opacity: 0; } }
+
+#spread {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  border: 1.5px solid rgba(255, 255, 255, 0.55); border-radius: 50%; box-shadow: 0 0 2px rgba(10, 16, 28, 0.8);
+}
+#spread.tight { opacity: 0; }
+#ammo-gun { font-size: 12px; letter-spacing: 0.15em; text-transform: uppercase; opacity: 0.75; }
+
+/* Main screen */
+.in-menu #hud, .in-menu #debug { visibility: hidden; }
+#menu {
+  --team: #28d8ff; display: none; position: fixed; z-index: 4; left: 0; top: 0; bottom: 0; width: min(600px, 100%);
+  padding: clamp(12px, 3.4vh, 34px) clamp(14px, 3vw, 40px); overflow-y: auto; touch-action: pan-y; color: #ece8e1; font-size: 14px;
+  background: linear-gradient(90deg, rgba(10, 16, 28, 0.94) 75%, rgba(10, 16, 28, 0));
+}
+.red #menu { --team: #ff5a3c; }
+#menu.open { display: flex; flex-direction: column; gap: clamp(7px, 1.5vh, 14px); }
+#menu h1 { font-size: clamp(20px, 3.6vh, 32px); letter-spacing: 0.12em; }
+#menu button {
+  font: inherit; color: inherit; cursor: pointer; padding: 7px 11px; background: rgba(255, 255, 255, 0.08);
+  border: 0; border-bottom: 2px solid transparent; letter-spacing: 0.04em;
+}
+#menu button:hover { background: rgba(255, 255, 255, 0.18); }
+#menu button[hidden] { display: none; }
+#menu button.on { background: rgba(255, 255, 255, 0.2); border-color: var(--team); color: #fff; font-weight: 700; }
+.menu-row { display: flex; flex-wrap: wrap; gap: 5px; padding: 5px; margin-left: -8px; border-left: 3px solid transparent; }
+.menu-row.selected { border-color: #fff; background: rgba(255, 255, 255, 0.06); }
+.menu-kinds button { font-size: 12px; }
+.menu-guns { min-height: 82px; align-content: flex-start; }
+#menu .menu-teams button { flex: 0 1 130px; font-weight: 700; }
+#menu .team-blue.on { background: #2b67b5; border-color: #28d8ff; }
+#menu .team-red.on { background: #b03a2c; border-color: #ff8a6a; }
+.stat { display: grid; grid-template-columns: 150px 1fr 140px; align-items: center; gap: 12px; padding: clamp(1px, 0.45vh, 4px) 0; }
+.stat span { opacity: 0.75; }
+.stat i { height: 5px; background: rgba(255, 255, 255, 0.14); }
+.stat b { display: block; height: 100%; background: var(--team); transform-origin: left; transition: transform 0.2s; }
+.stat em { font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+.menu-chart { font-size: 12px; }
+.menu-chart small { float: right; font-size: 12px; opacity: 0.75; }
+.menu-chart svg { display: block; width: 100%; height: clamp(34px, 7vh, 64px); margin-top: 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.3); }
+.menu-chart .area { fill: var(--team); opacity: 0.22; }
+.menu-chart .line { fill: none; stroke: var(--team); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.menu-chart p { display: flex; justify-content: space-between; opacity: 0.6; }
+#menu .menu-start button { flex: 1; padding: 12px; font-size: 18px; font-weight: 700; letter-spacing: 0.3em; background: var(--team); color: #0a101c; }
+#menu .menu-start.selected button { outline: 3px solid #fff; }
+.menu-help { font-size: 12px; opacity: 0.65; }
+@media (max-width: 480px) { .stat { grid-template-columns: 118px 1fr 116px; gap: 8px; } }
+@media (min-width: 1600px) and (min-height: 900px) { #menu { zoom: 1.3; } }   /* readable from the couch */

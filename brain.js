@@ -145,7 +145,7 @@ export function createBrain(world, health) {
     pushWait -= THINK;
     const weak = foe.hp < 40;
     const healing = !out.sees && lost > 0.8 && foe.hp < 75;
-    const dry = ammo.reloading || ammo.mag <= 8;
+    const dry = ammo.reloading || ammo.mag <= ammo.size * 0.25;
 
     if (out.state !== COVER && !(weak && health.hp > 35) &&
       ((hit && (coverWait <= 0 || health.hp < 55)) || (health.hp < 55 && health.timeSinceDamage < 3) || (dry && out.state !== PATROL)) &&
@@ -265,7 +265,7 @@ export function createBrain(world, health) {
   }
 
   function reset() {
-    Object.assign(out, { state: PATROL, sees: false, face: 0, speed: 0, crouch: false, shots: 0, wait: 0 });
+    Object.assign(out, { state: PATROL, sees: false, face: world.spawns.bot.z > 0 ? Math.PI : 0, speed: 0, crouch: false, shots: 0, wait: 0 });
     count = step = 0;
     goal.x = world.spawns.bot.x;
     goal.z = world.spawns.bot.z;

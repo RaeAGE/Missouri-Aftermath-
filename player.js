@@ -213,11 +213,13 @@ export function createPlayer({ collide } = {}) {
     slideWait = coyote = buffer = combat = raise = fall = 0;
     fired = false;
     hit = 0;
-    weapon.ammo.mag = 30;
-    weapon.ammo.reloading = false;
+    weapon.refill();
     health.reset();
     lastHp = health.hp;
   }
 
-  return { group, update, reset, health, getState: () => state, muzzle: weapon.muzzle, ammo: weapon.ammo, hasFired: () => fired };
+  return {
+    group, update, reset, health, getState: () => state, muzzle: weapon.muzzle, ammo: weapon.ammo,
+    hasFired: () => fired, setGun: weapon.setGun, setUniform: model.setUniform,
+  };
 }

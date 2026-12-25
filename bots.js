@@ -4,8 +4,9 @@ import { createSoldier } from './soldier.js';
 import { createWeapon } from './weapon.js';
 import { createHealth } from './health.js';
 import { createBrain, ENGAGE, DOWN } from './brain.js';
+import { damageAt } from './guns.js';
 
-const BODY_DAMAGE = 34, HEAD_DAMAGE = 100, SPREAD = 0.031, DUCK = 0.6, LEAD = 0.1;
+const SPREAD = 0.031, DUCK = 0.6, LEAD = 0.1;
 
 export function createBots(scene, world) {
   const bodyBox = new THREE.Box3(new THREE.Vector3(-0.3, 0, -0.24), new THREE.Vector3(0.3, 1.56, 0.24));
@@ -19,7 +20,7 @@ export function createBots(scene, world) {
   const was = new THREE.Vector3();
 
   const weapon = createWeapon();
-  const model = createSoldier(weapon, { uniform: 0xa8423a });
+  const model = createSoldier(weapon);
   const { group, pose } = model;
   scene.add(group);
 
@@ -30,10 +31,9 @@ export function createBots(scene, world) {
 
   function reset() {
     const { x, z } = world.spawns.bot;
-    weapon.ammo.mag = 30;
-    weapon.ammo.reloading = false;
+    weapon.refill();
     group.position.set(x, 0, z);
-    group.rotation.set(0, 0, 0);
+    group.rotation.set(0, z > 0 ? Math.PI : 0, 0);
     health.reset();
     brain.reset();
     fall = flash = raise = duck = hit = 0;
@@ -66,11 +66,12 @@ export function createBots(scene, world) {
     return best;
   }
 
-  function damage() {
+  // Call right after a raycast that hit; `distance` is how far the bullet flew.
+  function damage(gun, distance) {
     if (!struck) return null;
     struck = false;
     result.head = struckHead;
-    result.amount = struckHead ? HEAD_DAMAGE : BODY_DAMAGE;
+    result.amount = damageAt(gun, distance, struckHead);
     result.killed = health.damage(result.amount);
     flash = 0.1;
     hit = 1;
@@ -166,11 +167,14 @@ export function createBots(scene, world) {
 
     const trigger = mind.state === ENGAGE && mind.shots > 0 && raise > 0.8;
     // The bot reloads as soon as a lull finds its magazine low.
-    if (weapon.update(dt, trigger, 1, 0, 0, time, (mind.state !== ENGAGE && weapon.ammo.mag < 20) || weapon.ammo.mag === 0)) {
+    if (weapon.update(dt, trigger, 1, 0, 0, time, (mind.state !== ENGAGE && weapon.ammo.mag < weapon.ammo.size * 0.6) || weapon.ammo.mag === 0)) {
       fire(player, chest, halfHeight, onShot);
       if (mind.shots > 0 && --mind.shots === 0) mind.wait = brain.burstPause();
     }
   }
 
-  return { raycast, damage, update, reset, health };
+  return {
+    raycast, damage, update, reset, health, position: group.position, getSpeed: () => mind.speed,
+    weapon, setUniform: model.setUniform,
+  };
 }
