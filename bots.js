@@ -1,13 +1,11 @@
 // The duel bot: body, hitboxes, health, pose and shooting. Decisions live in brain.js.
 import * as THREE from 'three';
-import { createAgent, HIP_Y } from './agent.js';
+import { createSoldier } from './soldier.js';
 import { createWeapon } from './weapon.js';
 import { createHealth } from './health.js';
 import { createBrain, ENGAGE, DOWN } from './brain.js';
 
 const BODY_DAMAGE = 34, HEAD_DAMAGE = 100, SPREAD = 0.031, DUCK = 0.6, LEAD = 0.1;
-
-const lerp = (a, b, t) => a + (b - a) * t;
 
 export function createBots(scene, world) {
   const bodyBox = new THREE.Box3(new THREE.Vector3(-0.3, 0, -0.24), new THREE.Vector3(0.3, 1.56, 0.24));
@@ -18,21 +16,17 @@ export function createBots(scene, world) {
   const last = new THREE.Vector3(), motion = new THREE.Vector3(), tracked = new THREE.Vector3();
   let tracking = false;
   const muzzle = new THREE.Vector3(), end = new THREE.Vector3(), normal = new THREE.Vector3();
-  const chain = new THREE.Quaternion(), aimQuat = new THREE.Quaternion(), aimEuler = new THREE.Euler();
+  const was = new THREE.Vector3();
 
-  const model = createAgent({ jacket: 0x4a2723, pants: 0x33282a, trim: 0xff4a1f });
   const weapon = createWeapon();
-  weapon.root.position.set(0, -0.262, 0.004);
-  weapon.root.scale.setScalar(1.45);
-  model.arms[0].elbow.add(weapon.root);
-  const { group } = model;
-  group.rotation.order = 'YXZ';   // turn first, then fall backwards
+  const model = createSoldier(weapon, { uniform: 0xa8423a });
+  const { group, pose } = model;
   scene.add(group);
 
   const health = createHealth();
   const brain = createBrain(world, health);
   const mind = brain.out;
-  let fall = 0, flash = 0, raise = 0, duck = 0, phase = 0, time = 0;
+  let fall = 0, flash = 0, raise = 0, duck = 0, hit = 0, time = 0;
 
   function reset() {
     const { x, z } = world.spawns.bot;
@@ -42,7 +36,8 @@ export function createBots(scene, world) {
     group.rotation.set(0, 0, 0);
     health.reset();
     brain.reset();
-    fall = flash = raise = duck = 0;
+    fall = flash = raise = duck = hit = 0;
+    was.copy(group.position);
     tracking = false;
     model.contact.visible = true;
   }
@@ -78,6 +73,7 @@ export function createBots(scene, world) {
     result.amount = struckHead ? HEAD_DAMAGE : BODY_DAMAGE;
     result.killed = health.damage(result.amount);
     flash = 0.1;
+    hit = 1;
     if (result.killed) {
       mind.state = DOWN;
       mind.shots = 0;
@@ -86,29 +82,25 @@ export function createBots(scene, world) {
     return result;
   }
 
-  function pose(dt, pitch) {
-    const { hips, torso, head, arms, legs } = model;
-    const [right, left] = arms;
+  function animate(dt, pitch) {
     raise += ((mind.state === ENGAGE ? 1 : 0) - raise) * (1 - Math.exp(-18 * dt));
     duck += ((mind.crouch && mind.state !== DOWN ? 1 : 0) - duck) * (1 - Math.exp(-14 * dt));
-    const stride = Math.min(mind.speed / 5.5, 1);
-    phase += dt * mind.speed * 1.7;
-    const swing = Math.sin(phase);
-    hips.position.y = HIP_Y - duck * DUCK + Math.abs(Math.cos(phase)) * 0.05 * stride;
-    torso.rotation.set(duck * 0.3, lerp(-0.35, -0.5, raise), 0);
-    head.rotation.set(-duck * 0.25, -torso.rotation.y, 0);
-    for (let i = 0; i < 2; i++) {
-      const leg = legs[i];
-      leg.hip.rotation.x = swing * leg.side * 0.75 * stride - duck * 1.35;
-      leg.knee.rotation.x = Math.max(0, Math.cos(phase) * leg.side) * 1.1 * stride + duck * 2.35;
+    hit = Math.max(0, hit - dt * 3.5);
+    // Travel as seen by the soldier, measured from how far it really moved.
+    if (dt > 0) {
+      const dx = (group.position.x - was.x) / dt, dz = (group.position.z - was.z) / dt;
+      const sin = Math.sin(group.rotation.y), cos = Math.cos(group.rotation.y);
+      pose.vx = mind.state === DOWN ? 0 : dx * cos - dz * sin;
+      pose.vz = mind.state === DOWN ? 0 : dx * sin + dz * cos;
     }
-    right.shoulder.rotation.set(lerp(-0.15, -0.9 + pitch * 0.8, raise), 0, lerp(-0.25, 0.35, raise));
-    right.elbow.rotation.x = lerp(-0.9, -1.2, raise);
-    left.shoulder.rotation.set(lerp(swing * 0.5 * stride, -1.5 + pitch * 0.8, raise), 0, lerp(0.08, -0.3, raise));
-    left.elbow.rotation.x = lerp(-0.3, 0, raise);
-    chain.copy(hips.quaternion).multiply(torso.quaternion).multiply(right.shoulder.quaternion).multiply(right.elbow.quaternion).invert();
-    aimQuat.setFromEuler(aimEuler.set(lerp(0.7, pitch, raise), lerp(-0.5, 0, raise), 0));
-    weapon.root.quaternion.copy(chain).multiply(aimQuat);
+    was.copy(group.position);
+    pose.drop = duck * 0.52;
+    pose.lean = duck * 0.35;
+    pose.raise = raise;
+    pose.pitch = pitch;
+    pose.fall = fall;
+    pose.hit = hit;
+    model.animate(dt);
   }
 
   // Smooth tracking, aimed a little ahead of the player's movement.
@@ -155,24 +147,22 @@ export function createBots(scene, world) {
   function update(dt, player, crouch, onShot, foe) {
     time += dt;
     flash = Math.max(0, flash - dt);
-    for (let j = 0; j < model.cloth.length; j++) model.cloth[j].emissive.setHex(flash > 0 ? 0x777777 : 0);
+    model.flash(flash > 0);
     const chest = player.y + 1.2 - crouch * 0.4, halfHeight = 0.6 - crouch * 0.25;
     track(dt, player);
 
     if (mind.state === DOWN) {
       mind.speed = 0;
-      fall = Math.min(1, fall + dt * 2.4);
+      fall = Math.min(1, fall + dt * 1.6);
     } else {
       health.update(dt);
       brain.update(dt, group.position, player, chest, weapon.ammo, foe);
       const turn = Math.atan2(Math.sin(mind.face - group.rotation.y), Math.cos(mind.face - group.rotation.y));
       group.rotation.y += turn * (1 - Math.exp(-16 * dt));
     }
-    group.rotation.x = -Math.PI / 2 * fall * fall;
-
     const flat = Math.hypot(player.x - group.position.x, player.z - group.position.z);
     const height = group.position.y + 1.4 - duck * DUCK;
-    pose(dt, mind.state === ENGAGE ? Math.atan2(height - chest, flat) : 0);
+    animate(dt, mind.state === ENGAGE ? Math.atan2(height - chest, flat) : 0);
 
     const trigger = mind.state === ENGAGE && mind.shots > 0 && raise > 0.8;
     // The bot reloads as soon as a lull finds its magazine low.

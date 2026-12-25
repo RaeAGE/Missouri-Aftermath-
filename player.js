@@ -1,7 +1,7 @@
-// Player agent: Fortnite-style movement and pose animation.
+// Player: Fortnite-style movement, and what the soldier model should be doing.
 import * as THREE from 'three';
 import { createWeapon } from './weapon.js';
-import { createAgent, HIP_Y } from './agent.js';
+import { createSoldier } from './soldier.js';
 import { createHealth } from './health.js';
 
 const SPEED = { walk: 5.5, sprint: 9, crouch: 2.8, aim: 3.5 };
@@ -19,19 +19,12 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);   // frame-rate independent
 
 // `collide(position)` may push the position out of walls; it returns the floor height there.
 export function createPlayer({ collide } = {}) {
-  const model = createAgent();
-  const health = createHealth();
-  let fall = 0;
-  const { group, hips, torso, head, lock, arms, legs } = model;
-  group.rotation.y = Math.PI;
-  group.rotation.order = 'YXZ';   // turn first, then fall backwards
-
-  // Rifle in the right hand (side -1, as the character faces +Z).
   const weapon = createWeapon();
-  weapon.root.position.set(0, -0.262, 0.004);
-  weapon.root.scale.setScalar(1.45);
-  arms[0].elbow.add(weapon.root);
-  const aimQuat = new THREE.Quaternion(), chain = new THREE.Quaternion(), aimEuler = new THREE.Euler();
+  const model = createSoldier(weapon);
+  const health = createHealth();
+  let fall = 0, hit = 0, lastHp = health.hp;
+  const { group, pose } = model;
+  group.rotation.y = Math.PI;
   let combat = 0, raise = 0, fired = false;
 
   const state = {
@@ -43,7 +36,7 @@ export function createPlayer({ collide } = {}) {
   const wish = new THREE.Vector3();
   const slideDir = new THREE.Vector3();
   let slideTime = 0, slideWait = 0, rest = 0, primed = false, pending = 0, carry = false, slideFrom = 0, slideEnd = 0;
-  let coyote = 0, buffer = 0, phase = 0, time = 0, air = 0, crouchWasDown = false;
+  let coyote = 0, buffer = 0, time = 0, air = 0, crouchWasDown = false;
 
   function move(dt, input, cameraYaw) {
 
@@ -170,78 +163,40 @@ export function createPlayer({ collide } = {}) {
       state.slideKick *= 1 - ease(18, dt);
     }
     air += ((state.grounded ? 0 : 1) - air) * ease(16, dt);
-    const c = state.crouchAmount;
-    const sl = state.slideAmount;
-    hips.rotation.set(-0.38 * sl, 0, 0.16 * sl);   // lean back with a slight tilt
-    const stride = Math.min(state.speed / SPEED.walk, 1.35) * (1 - sl);
-    const backwards = velocity.x * Math.sin(group.rotation.y) + velocity.z * Math.cos(group.rotation.y) < -0.5;
-    phase += dt * state.speed * (state.crouching ? 2.8 : 1.9) * (backwards ? -1 : 1);
-    const swing = Math.sin(phase);
-    const breathe = Math.sin(time * 2.2) * (1 - Math.min(stride, 1));
-
-    hips.position.y = HIP_Y - c * 0.29 - sl * 0.2 + Math.abs(Math.cos(phase)) * 0.05 * stride * (1 - air) + breathe * 0.006;
-    torso.rotation.x = c * 0.4 + stride * (state.sprinting ? 0.22 : 0.06);
-    torso.rotation.y = lerp(-0.35 + swing * 0.05 * stride, -0.5, raise);   // left shoulder forward
-    head.rotation.y = -torso.rotation.y;
-    torso.scale.y = 1 + breathe * 0.012;
-    head.rotation.x = -torso.rotation.x * 0.7;
-    lock.rotation.x = stride * 0.22 + air * 0.2 + Math.sin(phase * 2) * 0.06 * stride;
-    lock.rotation.z = -air * 0.2 + swing * 0.06 * stride + breathe * 0.015;
-
-    for (let i = 0; i < 2; i++) {
-      const leg = legs[i];
-      const s = swing * leg.side;
-      let hipX = s * 0.75 * stride * (1 - c * 0.5);
-      let kneeX = Math.max(0, Math.cos(phase) * leg.side) * 1.1 * stride;
-      hipX = lerp(hipX, hipX - 0.9, c);
-      kneeX = lerp(kneeX, kneeX + 1.7, c);
-      leg.hip.rotation.x = lerp(hipX, leg.side < 0 ? -0.8 : -0.15, air);
-      leg.knee.rotation.x = lerp(kneeX, leg.side < 0 ? 1.3 : 0.7, air);
-      // Slide: one leg leads, the other folds underneath.
-      leg.hip.rotation.x = lerp(leg.hip.rotation.x, leg.side < 0 ? -1.15 : -0.55, sl);
-      leg.knee.rotation.x = lerp(leg.knee.rotation.x, leg.side < 0 ? 0.35 : 1.9, sl);
-
-      const arm = arms[i];
-      arm.shoulder.rotation.x = lerp(-s * 0.75 * stride, -0.5, air);
-      arm.shoulder.rotation.z = arm.side * lerp(0.08 + breathe * 0.02, 0.75, air);
-      arm.elbow.rotation.x = -0.15 - stride * (state.sprinting ? 1.1 : 0.45) - c * 0.6;
-    }
   }
 
-  // Low-ready by default (muzzle down at her side), raised to the shoulder to aim or fire.
+  // Low-ready by default, raised to the shoulder to aim or fire.
   function hold(dt, input, pitch) {
     raise += ((combat > 0 ? 1 : 0) - raise) * ease(18, dt);
-    const [right, left] = arms;
-    const look = pitch * raise;
-    // Running adds a light bob to both arms; it fades out as the rifle comes up.
-    const bob = Math.sin(phase * 2) * 0.06 * Math.min(state.speed / SPEED.walk, 1.3) * (1 - raise) * (1 - air);
-    // Low-ready is carried in the right hand at her side; the left swings, then joins to aim.
-    right.shoulder.rotation.x = lerp(-0.15 + bob, -0.9 + look * 0.8, raise);
-    right.shoulder.rotation.z = lerp(-0.25, 0.35, raise);
-    right.elbow.rotation.x = lerp(-0.9, -1.2, raise);
-    left.shoulder.rotation.x = lerp(left.shoulder.rotation.x * 0.6, -1.5 + look * 0.8, raise);
-    left.shoulder.rotation.z = lerp(left.shoulder.rotation.z, -0.3, raise);
-    left.elbow.rotation.x = lerp(left.elbow.rotation.x, 0, raise);
-
+    const stride = state.grounded ? state.speed / SPEED.walk : 0;
     fired = weapon.update(dt, input.RT > 0.4 && raise > 0.6, state.aiming ? 1 : 0,
-      state.grounded ? state.speed / SPEED.walk : 0, phase, time, input.reloadPressed);
+      stride, time * 9 * Math.min(stride, 1.4), time, input.reloadPressed);
 
-    // Cancel the arm and torso rotations so the barrel stays true.
-    chain.copy(hips.quaternion).multiply(torso.quaternion).multiply(right.shoulder.quaternion).multiply(right.elbow.quaternion).invert();
-    // Sliding cants the low-ready rifle in across the body.
-    const cant = state.slideAmount * (1 - raise);
-    aimQuat.setFromEuler(aimEuler.set(lerp(0.7, pitch, raise) - 0.25 * cant, -0.5 * (1 - raise) + 0.75 * cant, 0.55 * cant));
-    weapon.root.quaternion.copy(chain).multiply(aimQuat);
+    // Travel as seen by the soldier, so it can run backwards and sideways.
+    const sin = Math.sin(group.rotation.y), cos = Math.cos(group.rotation.y);
+    const c = state.crouchAmount, sl = state.slideAmount;
+    pose.vx = velocity.x * cos - velocity.z * sin;
+    pose.vz = velocity.x * sin + velocity.z * cos;
+    pose.drop = lerp(c * 0.34, 0.66, sl);
+    pose.lean = lerp(c * 0.35 + (state.sprinting ? 0.12 : 0), -0.65, sl);
+    pose.slide = sl;
+    pose.air = air;
+    pose.raise = raise;
+    pose.pitch = pitch;
+    pose.fall = fall;
+    pose.hit = hit;
+    model.animate(dt);
   }
 
   function update(dt, input, cameraYaw, cameraPitch = 0) {
+    // Eliminated: the death animation plays; being hit makes the soldier flinch.
+    fall = health.hp > 0 ? 0 : Math.min(1, fall + dt * 1.6);
+    hit = health.hp < lastHp ? 1 : Math.max(0, hit - dt * 3.5);
+    lastHp = health.hp;
     move(dt, input, cameraYaw);
     animate(dt);
     hold(dt, input, cameraPitch);
     model.contact.visible = state.grounded && health.hp > 0;
-    // Eliminated: tip over backwards.
-    fall = health.hp > 0 ? 0 : Math.min(1, fall + dt * 2.4);
-    group.rotation.x = -Math.PI / 2 * fall * fall;
   }
 
   // Back to a spawn point, on full health and a full magazine.
@@ -257,9 +212,11 @@ export function createPlayer({ collide } = {}) {
     primed = carry = false;
     slideWait = coyote = buffer = combat = raise = fall = 0;
     fired = false;
+    hit = 0;
     weapon.ammo.mag = 30;
     weapon.ammo.reloading = false;
     health.reset();
+    lastHp = health.hp;
   }
 
   return { group, update, reset, health, getState: () => state, muzzle: weapon.muzzle, ammo: weapon.ammo, hasFired: () => fired };
