@@ -19,7 +19,7 @@ export function createSounds() {
     clips[name] = { buffer, start: Math.max(0, i / buffer.sampleRate - 0.001) };
   }
 
-  // Browsers only allow sound after the player's first input.
+  // Browsers only allow sound after a click, a tap or a key press; reading a controller does not count.
   function unlock() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
@@ -30,10 +30,10 @@ export function createSounds() {
       out.connect(audio.destination);
       for (const name of NAMES) load(name).catch((e) => console.warn(e.message));
     }
-    if (audio.state === 'suspended') audio.resume().catch(() => {});
+    if (audio.state !== 'running') audio.resume().catch(() => {});   // suspended, or interrupted by a call or another app
   }
-  addEventListener('pointerdown', unlock);
-  addEventListener('keydown', unlock);
+  for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown', 'keyup']) addEventListener(type, unlock, { capture: true, passive: true });
+  addEventListener('visibilitychange', () => { if (audio && !document.hidden) unlock(); });
 
   // Sources are single-use in Web Audio, so each sound makes a few short-lived nodes.
   function play(name, volume, delay = 0, rate = 1, cutoff = 0) {
@@ -70,6 +70,7 @@ export function createSounds() {
 
   return {
     unlock, shot, reload,
+    blocked: () => !audio || audio.state !== 'running',
     hit(head) {
       play('hit', 0.8);
       if (head) play('head', 0.5, 0, 1.6);

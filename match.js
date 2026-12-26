@@ -27,7 +27,7 @@ export function createMatch(scene, world, player, on) {
   const bots = [], everyone = { blue: [], red: [] };
   ['blue', 'red'].forEach((team, t) => {
     for (let i = 0; i < SIZE; i++) {
-      const bot = createBot(scene, world, mates, t ? -1 : 1);
+      const bot = createBot(scene, world, mates, t ? -1 : 1, i + t);
       bot.setUniform(team);
       bots.push(fighter(team, i, bot, NAMES[t * SIZE + i]));
     }
@@ -170,7 +170,7 @@ export function createMatch(scene, world, player, on) {
       if (!f.foe) continue;
       const away = Math.hypot(f.position.x - you.position.x, f.position.z - you.position.z);
       shooter = f;
-      f.bot.update(dt, f.foe, botShot, away < 22 || (frame + f.slot) % (away < 45 ? 2 : 3) === 0);
+      f.bot.update(dt, f.foe, botShot, away < 22 || (frame + f.slot) % (away < 45 ? 2 : 3) === 0, away < 24);
       if (f.health.hp > 0) spread(f);
       if (team !== you.team) continue;
       const m = markers[mark++];

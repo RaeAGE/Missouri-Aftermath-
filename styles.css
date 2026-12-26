@@ -28,6 +28,10 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
 #feed .mine { background: rgba(10, 16, 28, 0.9); outline: 1px solid #fff; }
 #feed .blue { color: #6ec0ff; }
 #feed .red { color: #ff8468; }
+#sound-hint {
+  position: fixed; z-index: 6; right: 16px; bottom: 120px; padding: 8px 14px; background: #ffc766; color: #1f1a12; font-size: 14px; font-weight: 700;
+}
+#sound-hint[hidden] { display: none; }
 #loading {
   position: fixed; z-index: 9; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center;
   background: #57503f; color: #ece8e1; font-size: 15px; transition: opacity 0.5s;

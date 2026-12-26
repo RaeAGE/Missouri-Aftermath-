@@ -9,7 +9,7 @@ import { damageAt } from './guns.js';
 const SPREAD = 0.034, DUCK = 0.6, LEAD = 0.1;
 
 // `mates` is { nav, cover }, shared by all bots; `side` is 1 for blue, -1 for red.
-export function createBot(scene, world, mates, side) {
+export function createBot(scene, world, mates, side, look = 0) {
   const bodyBox = new THREE.Box3(new THREE.Vector3(-0.3, 0, -0.24), new THREE.Vector3(0.3, 1.56, 0.24));
   const headSphere = new THREE.Sphere(new THREE.Vector3(0, 1.76, 0), 0.2);
   const ray = new THREE.Ray(), point = new THREE.Vector3(), inverse = new THREE.Matrix4(), offset = new THREE.Vector3();
@@ -21,7 +21,7 @@ export function createBot(scene, world, mates, side) {
   const was = new THREE.Vector3();
 
   const weapon = createWeapon(false);
-  const model = createSoldier(weapon);
+  const model = createSoldier(weapon, look);
   const { group, pose } = model;
   scene.add(group);
 
@@ -94,7 +94,7 @@ export function createBot(scene, world, mates, side) {
   }
 
   // `detail`: far-off soldiers are posed on some frames only.
-  function animate(dt, pitch, detail) {
+  function animate(dt, pitch, detail, near) {
     raise += ((mind.state === ENGAGE ? 1 : 0) - raise) * (1 - Math.exp(-18 * dt));
     duck += ((mind.crouch && mind.state !== DOWN ? 1 : 0) - duck) * (1 - Math.exp(-14 * dt));
     hit = Math.max(0, hit - dt * 3.5);
@@ -114,7 +114,7 @@ export function createBot(scene, world, mates, side) {
     pose.hit = hit;
     owed += dt;
     if (!detail) return;
-    model.animate(owed);
+    model.animate(owed, near);
     owed = 0;
   }
 
@@ -160,7 +160,7 @@ export function createBot(scene, world, mates, side) {
   }
 
   // `foe` is a fighter from match.js: { position, crouch, health }.
-  function update(dt, foe, onShot, detail = true) {
+  function update(dt, foe, onShot, detail = true, near = true) {
     const player = foe.position, { crouch } = foe;
     if (foe !== target) {
       target = foe;
@@ -184,7 +184,7 @@ export function createBot(scene, world, mates, side) {
     }
     const flat = Math.hypot(player.x - group.position.x, player.z - group.position.z);
     const height = group.position.y + 1.4 - duck * DUCK;
-    animate(dt, mind.state === ENGAGE ? Math.atan2(height - chest, flat) : 0, detail);
+    animate(dt, mind.state === ENGAGE ? Math.atan2(height - chest, flat) : 0, detail, near);
 
     const trigger = mind.state === ENGAGE && mind.shots > 0 && raise > 0.8;
     // The bot reloads as soon as a lull finds its magazine low.

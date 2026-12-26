@@ -37,8 +37,15 @@ export function createControls(canvas) {
   let deadzone = 0.15, menuWasDown = false, menuQueued = false, enterQueued = false;
   let activeIndex = -1, spaceQueued = false, aWasDown = false, viewWasDown = false;
 
-  // Xbox Edge: hand the gamepad to the page instead of the browser's virtual cursor.
-  if ('gamepadInputEmulation' in navigator) navigator.gamepadInputEmulation = 'gamepad';
+  // Xbox Edge: hand the gamepad to the page instead of the browser's virtual cursor. Until the first
+  // press it arrives as key events, because only those let the browser play sound.
+  const emulates = 'gamepadInputEmulation' in navigator;
+  if (emulates) {
+    navigator.gamepadInputEmulation = navigator.userActivation?.hasBeenActive ? 'gamepad' : 'keyboard';
+    const handOver = () => { navigator.gamepadInputEmulation = 'gamepad'; };
+    addEventListener('keyup', handOver, { once: true });
+    addEventListener('pointerup', handOver, { once: true });
+  }
 
   addEventListener('keydown', (e) => {
     // Some Xbox builds also send gamepad buttons as key events.

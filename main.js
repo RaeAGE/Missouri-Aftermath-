@@ -237,6 +237,7 @@ function shoot(gun, cone) {
   shake = Math.min(1.6, shake + (input.LT > 0.5 ? 0.45 : 0.7) * gun.kick);
 }
 
+const soundHint = document.getElementById('sound-hint');
 let ready = false;
 
 // Capped at 60 fps, so 120 Hz+ screens do the same work as a console.
@@ -254,6 +255,8 @@ function frame(now) {
   update(dt);
   renderer.render(scene, camera);
   hud.debug(now, input);
+  // Shown from the player's first input until the browser lets sound through.
+  if (input.lastButton >= 0 || !menu.isOpen()) soundHint.hidden = !sounds.blocked();
   controls.endFrame();
 }
 requestAnimationFrame(frame);
