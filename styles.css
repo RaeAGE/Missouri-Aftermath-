@@ -160,6 +160,7 @@ kbd { font: inherit; font-weight: 700; }
 #menu button:hover { background: rgba(255, 255, 255, 0.18); }
 #menu button[hidden] { display: none; }
 #menu button.on { background: rgba(255, 255, 255, 0.2); border-color: var(--team); color: #fff; font-weight: 700; }
+#menu > * { flex-shrink: 0; }
 .menu-row { display: flex; flex-wrap: wrap; gap: 5px; padding: 5px; margin-left: -8px; border-left: 3px solid transparent; }
 .menu-row.selected { border-color: #fff; background: rgba(255, 255, 255, 0.06); }
 .menu-kinds button { font-size: 12px; }

@@ -8,7 +8,7 @@ Flexible File Structure (Grow as needed)
 - Keep code modular: split new systems into small, separate ES module files (under ~300 lines each) rather than bloating one file.
 - Reuse existing helpers (scene, camera, controls, audio) instead of duplicating logic.
 - Current Files (always list exact exports so files don't need to be re-read):
-  - index.html — page shell, importmap (three, three/addons/), error capture, HUD containers (no exports)
+  - index.html — page shell, error capture, HUD containers, and the list of JS files with the BUILD number (no exports). Every commit that changes a .js or .css file must change BUILD, and every new JS file must be added to `files`; a replaced asset needs a new file name
   - styles.css — fullscreen layout, debug HUD (no exports)
   - controls.js — keyboard and mouse go through binds.js; exports createControls(canvas) → { state, update(), endFrame(), setDeadzone(v) }; state: mode, moveX, moveY, lookX, lookY, lookDX, lookDY, A, B, X, Y, L3, LT, RT, LB, RB, R3, dpadUp, dpadDown, dpadLeft, dpadRight, jumpPressed, slideTap, reloadPressed, use (held X / reload key: plant, defuse), menuPressed, confirmPressed, toggleDebug, pad, lastButton
   - player.js — exports createPlayer({ collide }?) → { group, update(dt, input, cameraYaw, cameraPitch), reset(x, z, yaw), health, getState(), muzzle, ammo, hasFired(), setGun(gun), setUniform(team), soldier }; collide(position) returns floor height; getState(): grounded, crouching, sprinting, aiming, speed, velY, crouchAmount, sliding, slideAmount, slideKick, stamina, winded
