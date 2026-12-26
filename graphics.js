@@ -1,23 +1,21 @@
-// The renderer and its safety net: a pixel budget, uploads spread out behind the loading screen,
-// resolution that drops when frames are slow, and a restart in low quality if the graphics chip gives up.
+// The renderer and its safety net: uploads spread out behind the loading screen, resolution that
+// drops when frames are slow, and one restart if the graphics chip gives up.
 import * as THREE from 'three';
 
-const KEY = 'missouri-aftermath-low';
-const read = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch { return false; } };
-export const LOW = read();
-const BUDGET = LOW ? 1280 * 720 : 1920 * 1080 * 1.25;   // most pixels ever drawn, whatever the screen
+const KEY = 'missouri-aftermath-restarted';
+const restarted = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch { return true; } };
 
 export function createGraphics(canvas, camera) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-  renderer.shadowMap.enabled = !LOW;
+  renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
 
-  // A lost context leaves a blank white canvas. Start over once, lighter; if that fails too, say so.
+  // A lost context leaves a blank white canvas. Start over once; if it happens again, say so.
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
-    if (LOW) { document.getElementById('hud-error').textContent = 'Graphics stopped: this device ran out of graphics memory. Close other tabs or apps and reload.'; return; }
+    if (restarted()) { document.getElementById('hud-error').textContent = 'Graphics stopped: this device ran out of graphics memory. Close other tabs or apps and reload.'; return; }
     try { sessionStorage.setItem(KEY, '1'); } catch { return; }
     location.reload();
   });
@@ -25,7 +23,7 @@ export function createGraphics(canvas, camera) {
   let sharpness = 1, slow = 0, counted = 0;
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2, Math.sqrt(BUDGET / (w * h))) * sharpness);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * sharpness);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();

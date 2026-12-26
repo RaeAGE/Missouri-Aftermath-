@@ -15,7 +15,7 @@ Flexible File Structure (Grow as needed)
   - world.js — exports createWorld(scene, renderer) → { update(dt, focus), collide(position), raycast(origin, dir, max, normal), spawns, nodes, ready }; freight models, ground, collision; collide returns floor height; ready resolves when every asset is in
   - walls.js — exports createWalls(root); walls, hall, deck, ramps, trim and light strips, merged per material
   - sky.js — exports createSky(scene, renderer) → { follow(focus), ready }; sky photo, sun with a 1024 shadow map that follows the player, hall lamps, sunbeams
-  - graphics.js — exports LOW, createGraphics(canvas, camera) → { renderer, pace(gap), warm(scene) }; renderer, pixel budget, dynamic resolution, spread-out uploads, one restart in low quality after a lost WebGL context
+  - graphics.js — exports createGraphics(canvas, camera) → { renderer, pace(gap), warm(scene) }; renderer, dynamic resolution, spread-out uploads, one restart after a lost WebGL context
   - materials.js — exports loading (LoadingManager), loaded (promise), FOCUS, texture(name, { colour, repeat }?), lit(material, ground?), material(name); shared shading with baked sky light and far sun shadows. If arena.js changes, assets/arena/light.webp and sun.webp must be re-baked
   - markings.js — exports createMarkings(anisotropy) → texture; painted lines, arrows and hazard boxes on the yard
   - nodes.js — exports NODES [{ x, z, y }]; generated bot path nodes for arena.js, the last six on the deck
