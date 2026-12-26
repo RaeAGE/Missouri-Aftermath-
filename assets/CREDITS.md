@@ -4,9 +4,9 @@
 - `sounds/` gunshots: The Free Firearm Sound Library by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney (https://opengameart.org/content/the-free-firearm-sound-library), cut and mixed. CC0 1.0.
 - `sounds/` magout, magin, rack, pump, hit, head, wall, click: SFX Kit by Wyzowl (https://github.com/wyzowl/sfx-kit). CC0 1.0.
 - `sounds/` step1 to step4: Freesound #167685 by cris (https://freesound.org/s/167685/). CC0 1.0.
-- `arena/kit.glb` and its textures, plus the wall, floor plate and metal textures: Godot third person shooter demo (https://github.com/godotengine/tps-demo), (c) 2018 Juan Linietsky and Fernando Miguel Calabro, with some source materials from GameTextures.com. CC BY 3.0: credit required. Selected, resized, repacked and partly recoloured.
-- `arena/sky.jpg`, `arena/sky.hdr`: "Spruit Sunrise" from Poly Haven, via the three.js repository. CC0 1.0.
-- `arena/gravel_*`: "Sandy gravel 01" by cgbookcase.com, via google/filament. CC0 1.0.
-- `arena/concrete_*`, `arena/light.webp`, `arena/sun.webp`: generated for this project.
+- `town/` most models and surfaces: Poly Haven (https://polyhaven.com): wooden and old military crates, road barriers, barrels, jerrycan, cement bag, generator, compressor, utility box, flood lights, covered car, tyre, trash can, air conditioner; brick, concrete, metal and ground textures; "Scythian Tombs" pure sky. CC0 1.0. Simplified, repacked, some recoloured.
+- `town/road_*`, `town/sack_*`, `town/hesco_*`: Asphalt022 and Fabric028 by ambientCG (https://ambientcg.com). CC0 1.0. The wire mesh was added for this project.
+- `town/kit.glb.gz` from OpenGameArt (https://opengameart.org), CC0 1.0: Abrams tank, Mac truck, Soviet military off-road vehicle, Destroyed City Assets, Simple Sandbags, Simple Tank Trap, Industrial Extension Packs 1 and 4 (tanks). Rescaled, repainted, simplified; the truck's canvas, containers, dirt barriers, rubble and power poles were made for this project.
+- `town/light.webp`, `town/sun.webp`, `town/camo_a.webp`: generated for this project.
 - `bomb/heli.glb`, `bomb/heli_a.webp` and `sounds/rotor`: the MH-60 Black Hawk and its rotor recordings from the FlightGear UH-60 (https://github.com/FGMEMBERS/UH-60) by Emmanuel Baranger, Garry Brown, StuartC, Reagan Thomas, Maik Justus, Geed, Anders Gidenstam and Hitoshi Uchida. GPL v2 or later: the licence is in `bomb/LICENSE-FlightGear-UH60.txt` and must stay with them. Converted to glTF, simplified, side door opened, sounds mixed and looped.
 - `bomb/bag.glb`, `bomb/fabric_*` and `sounds/` boom, beep, armed, defused, grab, chute: made for this project.

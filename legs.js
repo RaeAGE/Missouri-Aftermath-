@@ -1,5 +1,4 @@
 // How a bot gets around: routes over the path nodes, acceleration, and sliding along cover.
-import { trainFloor } from './train.js';
 
 const ACCEL = 14, FALL = 30;
 
@@ -71,12 +70,12 @@ export function createLegs(world, nav, out) {
     return true;
   }
 
-  // Floors: stick to ramps and train plates, fall off edges.
+  // Floors: stick to ramps, fall off edges.
   function settle(pos, dt) {
     if (!legs.moved) vx = vz = 0;
     const floor = world.collide(pos);
     if (pos.y > floor + 0.4) { vy -= FALL * dt; pos.y = Math.max(floor, pos.y + vy * dt); }
-    else { pos.y = Math.max(floor, trainFloor(pos.x, pos.z)); vy = 0; }
+    else { pos.y = floor; vy = 0; }
   }
 
   function reset(x, z) {

@@ -44,7 +44,7 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
     return el;
   };
 
-  add(root, 'h1', '', 'MISSOURI AFTERMATH');
+  add(root, 'h1', '', 'SATCHEL RUN');
   const rows = [];
   const row = (name) => {
     const el = add(root, 'div', `menu-row menu-${name}`);

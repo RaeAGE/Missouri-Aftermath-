@@ -1,78 +1,53 @@
+// What is painted, burnt and scraped onto Misery's streets: worn road lines, tank tracks, scorch marks and craters.
 import * as THREE from 'three';
 import { MAP, SITES } from './arena.js';
 
-// Painted lines, arrows, hazard boxes and tyre marks, worn away in places. One texture for the yard.
 export function createMarkings(anisotropy, detail = 32) {
-  const S = detail, c = document.createElement('canvas');
-  c.width = MAP.w * S; c.height = MAP.d * S;
-  const g = c.getContext('2d');
-  g.scale(S, S);
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = MAP.w * detail; c.height = MAP.d * detail;
+  g.scale(detail, detail);
   g.translate(-MAP.x, -MAP.z);
-  let seed = 9;
-  const dice = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const line = (colour, width, ...pts) => { g.strokeStyle = colour; g.lineWidth = width; g.beginPath(); pts.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](x, z)); g.stroke(); };
-  function hazard(x, z, w, d, colour = '#d8a21c') {
-    g.save();
-    g.beginPath(); g.rect(x - w / 2, z - d / 2, w, d); g.clip();
-    for (let k = -w - d; k < w + d; k += 0.9) line(colour, 0.32, [x + k - d, z + d], [x + k + d, z - d]);
-    g.restore();
-    g.strokeStyle = colour; g.lineWidth = 0.14; g.strokeRect(x - w / 2, z - d / 2, w, d);
-  }
-  const arrow = (x, z, dir, colour) => {
-    g.fillStyle = colour;
-    g.beginPath();
-    for (const [a, b] of [[0, -1.5], [0.8, -0.2], [0.28, -0.2], [0.28, 1.5], [-0.28, 1.5], [-0.28, -0.2], [-0.8, -0.2]]) g.lineTo(x + a, z + b * dir);
-    g.fill();
+  let seed = 23;
+  const dice = (a = 0, b = 1) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647);
+  const line = (colour, width, ...pts) => { g.strokeStyle = colour; g.lineWidth = width; g.beginPath(); for (const [x, z] of pts) g.lineTo(x, z); g.stroke(); };
+  const blot = (x, z, r, dark, colour = '16,13,10') => {
+    const f = g.createRadialGradient(x, z, 0, x, z, r);
+    f.addColorStop(0, `rgba(${colour},${dark})`); f.addColorStop(0.55, `rgba(${colour},${dark * 0.7})`); f.addColorStop(1, `rgba(${colour},0)`);
+    g.fillStyle = f; g.fillRect(x - r, z - r, r * 2, r * 2);
   };
-  const word = (text, x, z, turn, size, colour) => {
-    g.save(); g.translate(x, z); g.rotate(turn); g.fillStyle = colour; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `900 ${size}px "Arial Narrow", Impact, sans-serif`; g.fillText(text, 0, 0); g.restore();
-  };
-  // Tyre tracks and oil first, so paint sits over them.
-  for (const [x, w] of [[-38.5, 1.8], [-19, 1.7], [6, 1.5], [20.5, 1.6]]) for (const s of [-1, 1]) {
-    g.globalAlpha = 0.16;
-    g.strokeStyle = '#0c0b0a'; g.lineWidth = 0.42; g.beginPath();
-    for (let z = -59; z <= 59; z += 1) g.lineTo(x + s * w / 2 + Math.sin(z * 0.13 + x) * 0.8, z);
-    g.stroke();
+  // Dust and soot everywhere, then blast marks with rays.
+  for (let i = 0; i < 260; i++) blot(dice(-46, 30), dice(-60, 60), dice(0.5, 2.6), dice(0.08, 0.26), i % 3 ? '20,17,13' : '92,78,60');
+  for (const [x, z, r] of [[-16.2, 6.6, 2.6], [-21, 29, 3], [4.4, 12.6, 2.2], [-38, 9.6, 2.8], [14.6, 26.8, 2.4], [-8, 44.4, 2.2], [24.6, 48, 2.6], [-41.4, 27, 2.4], [-5.8, 5, 1.8], [22, 8.4, 2]]) for (const s of [1, -1]) {
+    blot(x, s * z, r, 0.36); blot(x, s * z, r * 0.45, 0.36);
+    for (let k = 0; k < 26; k++) { const a = dice(0, 6.28), l = r * dice(0.8, 1.7); g.globalAlpha = 0.2; line('#15110d', dice(0.04, 0.16), [x + Math.cos(a) * r * 0.3, s * z + Math.sin(a) * r * 0.3], [x + Math.cos(a) * l, s * z + Math.sin(a) * l]); }
+    g.globalAlpha = 1;
   }
-  for (let i = 0; i < 170; i++) {
-    const x = dice() * 74 - 45, z = dice() * 118 - 59, r = 0.3 + dice() * 1.5, f = g.createRadialGradient(x, z, 0, x, z, r);
-    f.addColorStop(0, `rgba(14,12,10,${0.12 + dice() * 0.3})`); f.addColorStop(1, 'rgba(14,12,10,0)');
-    g.globalAlpha = 1; g.fillStyle = f; g.fillRect(x - r, z - r, r * 2, r * 2);
-  }
-  g.globalAlpha = 0.85;
-  const yellow = '#d8a21c', white = '#dcd8cd';
-  for (const x of [-25, -13.1]) line(yellow, 0.16, [x, -44], [x, 44]);
-  hazard(-23.4, 0, 3.2, 6); hazard(-14.9, 0, 3, 6);
-  hazard(-3.4, 0, 5.6, 4.6); hazard(7, 0, 7, 4.6);
-  hazard(14.15, 0, 2.2, 3); hazard(25.75, 0, 2, 3);
-  for (const [s, team, name] of [[1, '#2f7fd0', 'BLUE'], [-1, '#c8402c', 'RED']]) {
-    g.setLineDash([2, 1.4]); line(white, 0.16, [-19, s * 5.6], [-19, s * 44]); g.setLineDash([]);
+  // Tank tracks down the street and through the camp.
+  g.globalAlpha = 0.3;
+  for (const [x, sway] of [[-19, 0.9], [-34, 0.5]]) for (const o of [-1.45, 1.45]) for (let z = -58; z < 58; z += 0.24) { const at = x + o + Math.sin(z * 0.11 + x) * sway; line('#1c1712', 0.09, [at - 0.28, z], [at + 0.28, z]); }
+  g.globalAlpha = 0.7;
+  const white = '#b3aea1', yellow = '#c9962a';
+  for (const s of [1, -1]) {
+    const blue = s > 0, team = blue ? '#2c6fb4' : '#b5402c';
+    // Main street: centre dashes, kerb lines, a crossing at the gap between the houses.
+    g.setLineDash([2.2, 1.8]); line(yellow, 0.16, [-19, s * 6], [-19, s * 46]); g.setLineDash([]);
+    line(white, 0.13, [-23.7, s * 3], [-23.7, s * 46]); line(white, 0.13, [-13.4, s * 3], [-13.4, s * 46]);
+    for (let k = 0; k < 8; k++) line(white, 0.55, [-23 + k * 1.25, s * 17.6], [-23 + k * 1.25, s * 19.4]);
+    line(white, 0.3, [12.8, s * 29.4], [25, s * 29.4]); g.setLineDash([1.4, 1]); line(white, 0.13, [-9, s * 28.4], [10, s * 28.4]); g.setLineDash([]);
     line(team, 0.3, [-45, s * 49.8], [-24.6, s * 49.8]); line(team, 0.3, [-11, s * 49.8], [29.6, s * 49.8]);
-    line(team, 0.12, [-45, s * 50.3], [-24.6, s * 50.3]); line(team, 0.12, [-11, s * 50.3], [29.6, s * 50.3]);
-    word(name, 17, s * 57, s > 0 ? 0 : Math.PI, 3.4, team);
-    // The bomb site: a ringed circle with a cross.
-    const { x, z, r } = SITES[s > 0 ? 'blue' : 'red'];
-    for (const [radius, width, colour] of [[r, 0.42, '#d8a21c'], [r - 0.5, 0.12, white]]) {
-      g.globalAlpha = 1; g.strokeStyle = colour; g.lineWidth = width; g.beginPath(); g.arc(x, z, radius, 0, 7); g.stroke();
-    }
-    line('#d8a21c', 0.5, [x - 1.5, z - 1.5], [x + 1.5, z + 1.5]); line('#d8a21c', 0.5, [x + 1.5, z - 1.5], [x - 1.5, z + 1.5]);
-    word('R1', -19.4, s * 28.6, s > 0 ? 0 : Math.PI, 2.6, white); word('M2', -7.4, s * 27, s > 0 ? 0 : Math.PI, 2.4, white); word('G3', 24.8, s * 29.4, s > 0 ? 0 : Math.PI, 2.6, white);
-    arrow(-16.4, s * 25, s, white); arrow(6.4, s * 16, s, white); arrow(-5.6, s * 13.6, s, yellow); arrow(20, s * 19.4, s, white);
-    hazard(19.95, s * 18.1, 4.8, 1.4); hazard(9.9, s * 12.2, 1.3, 3.3);
-    hazard(-8.4, s * 12.7, 2.2, 1); hazard(-27.5, s * 22.3, 4, 4.6);
-    word('T4', -40, s * 26.8, s > 0 ? 0 : Math.PI, 2.6, white); arrow(-35.6, s * 26.6, s, white); arrow(-41, s * 43.6, s, white);
-    line(yellow, 0.16, [-31, s * 3], [-31, s * 19.4]); line(yellow, 0.16, [-31, s * 25.4], [-31, s * 44]);
-    hazard(19, s * 31, 3.8, 1.4); hazard(20.9, s * 40, 3, 1.4); line(white, 0.12, [-4.4, s * 30.4], [9.8, s * 30.4], [9.8, s * 43.8], [-9, s * 43.8]);
-    line(white, 0.12, [12.6, s * 2.4], [12.6, s * 15.4], [27.4, s * 15.4], [27.4, s * 2.4]);
-    for (let k = 0; k < 4; k++) line(white, 0.12, [21 + k * 2.8, s * 51.6], [21 + k * 2.8, s * 57.6]);
+    // The bomb site, sprayed on by hand.
+    const { x, z, r } = SITES[blue ? 'blue' : 'red'];
+    g.globalAlpha = 1;
+    for (const [k, w] of [[0, 0.3], [0.16, 0.14]]) { g.strokeStyle = yellow; g.lineWidth = w; g.beginPath(); for (let a = 0; a < 6.9; a += 0.1) g.lineTo(x + Math.cos(a) * (r - k + Math.sin(a * 3) * 0.09), z + Math.sin(a) * (r - k + Math.cos(a * 4) * 0.08)); g.stroke(); }
+    line(yellow, 0.42, [x - 1.4, z - 1.5], [x + 1.5, z + 1.4]); line(yellow, 0.42, [x + 1.4, z - 1.4], [x - 1.5, z + 1.5]);
+    g.globalAlpha = 0.8;
   }
   // Wear.
   g.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < 9500; i++) {
-    g.globalAlpha = 0.25 + dice() * 0.6;
-    const r = 0.03 + dice() ** 4 * 0.5;
-    g.beginPath(); g.ellipse(dice() * MAP.w + MAP.x, dice() * MAP.d + MAP.z, r, r * (0.4 + dice()), dice() * 3, 0, 7); g.fill();
+  for (let i = 0; i < 24000; i++) {
+    g.globalAlpha = dice(0.25, 0.9);
+    const r = 0.03 + dice() ** 4 * 0.6;
+    g.beginPath(); g.ellipse(dice(0, MAP.w) + MAP.x, dice(0, MAP.d) + MAP.z, r, r * dice(0.3, 1.3), dice(0, 3), 0, 7); g.fill();
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;

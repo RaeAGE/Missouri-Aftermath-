@@ -1,15 +1,15 @@
 // The arena: freight models, ground and field around it, plus collision and raycasts.
 import * as THREE from 'three';
-import { HALF_Z, HALL, MAP, PROPS, SOLIDS, SPAWNS, X0, X1, rampHeight } from './arena.js';
-import { NODES } from './nodes.js';
+import { BACKDROP, HALF_Z, HALL, MAP, PROPS, SOLIDS, SPAWNS, X0, X1, rampHeight } from './arena.js';
 import { lit, loaded, material, texture } from './materials.js';
+import { NODES } from './nodes.js';
 import { createMarkings } from './markings.js';
 import { createWalls } from './walls.js';
 import { createProps } from './props.js';
+import { createSmoke } from './smoke.js';
 import { createShadows, movers } from './shadows.js';
 import { createSky } from './sky.js';
 import { quality } from './quality.js';
-import { trainFloor } from './train.js';
 
 const RADIUS = 0.35;
 
@@ -18,23 +18,10 @@ export function createWorld(scene, renderer) {
   scene.add(root);
   createWalls(root);
   const sky = createSky(scene, renderer);
-  // ---- Freight: the arena's own, then stacks beyond the walls, only where they show above them.
-  const freight = [...PROPS];
-  const far = (model, x, y, z, yaw, team = '') => freight.push({ model, x, y, z, yaw, team, far: true });
-  for (let i = 0; i < 12; i++) {
-    const z = -55 + i * 10;
-    far('container', -50.6, 3.12, z + 3, 0.03, i % 2 ? 'red' : 'blue');
-    far('container', 34.6, 3.12, z + 0.4, -0.03, i % 3 ? 'red' : 'blue');
-    if (i % 2) far('containerGrey', 34.4, 6.24, z + 0.2, 0.05);
-  }
-  for (let i = 0; i < 10; i++) for (const s of [1, -1]) {
-    const x = -42 + i * 7.6, team = s > 0 ? 'blue' : 'red';
-    if (i % 3) far(i % 2 ? 'containerGrey' : 'container', x + 0.4, 3.12, s * 64.7, Math.PI / 2 + 0.03, i % 2 ? '' : team);
-    if (i % 3 === 1) far('container', x + 0.2, 6.24, s * 64.6, Math.PI / 2 - 0.02, team);
-  }
-  const props = createProps(root, freight);
+  createSmoke(scene);
+  const props = createProps(root, [...PROPS, ...BACKDROP]);
 
-  // ---- Ground: concrete yard, steel hall floor, worn paint, then gravel melting into the photographed field.
+  // ---- Ground: broken street, factory floor, paint and scorch marks, then mud melting into the haze.
   function plane(w, d, tile, skin, x, y) {
     const g = new THREE.PlaneGeometry(w, d), a = g.attributes.uv;
     if (tile) for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * w / tile, a.getY(i) * d / tile);
@@ -45,17 +32,15 @@ export function createWorld(scene, renderer) {
     root.add(mesh);
     return mesh;
   }
-  const slab = new THREE.MeshStandardMaterial({ map: texture('concrete_a', { colour: true }), normalMap: texture('concrete_n'), roughnessMap: texture('concrete_o') });
-  slab.normalScale.set(1, -1);
   const p = new THREE.Vector3(), cx = MAP.x + MAP.w / 2;
-  plane(MAP.w, MAP.d, 5, lit(slab, true), cx, 0);
+  plane(MAP.w, MAP.d, 5, material('street'), cx, 0);
   plane(HALL.x1 - HALL.x0, HALL.z * 2, 3.1, material('hallFloor'), (HALL.x0 + HALL.x1) / 2, 0.012);
   plane(MAP.w, MAP.d, 0, lit(new THREE.MeshStandardMaterial({
     map: createMarkings(4, quality.lean ? 20 : 32), transparent: true, roughness: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   }), 'paint'), cx, 0.016).renderOrder = 1;
 
   const gravel = new THREE.MeshStandardMaterial({
-    map: texture('gravel_a', { colour: true }), normalMap: texture('gravel_n'), color: 0x9aa07c, roughness: 0.95, transparent: true, vertexColors: true, fog: false,
+    map: texture('mud_a', { colour: true }), normalMap: texture('mud_n'), color: 0xb8a890, roughness: 0.95, transparent: true, vertexColors: true, fog: false,
   });
   gravel.normalScale.set(1, -1);
   const field = new THREE.RingGeometry(1, 220, 48, 24), spots = field.attributes.position, fade = [];
@@ -83,10 +68,10 @@ export function createWorld(scene, renderer) {
     pos.x = THREE.MathUtils.clamp(pos.x, X0 + RADIUS, X1 - RADIUS);
     pos.z = THREE.MathUtils.clamp(pos.z, -HALF_Z + RADIUS, HALF_Z - RADIUS);
     const slope = rampHeight(pos.x, pos.z);
-    let ground = slope && pos.y > slope - 0.7 ? slope : trainFloor(pos.x, pos.z);
+    let ground = slope && pos.y > slope - 0.7 ? slope : 0;
     for (let i = 0; i < SOLIDS.length; i++) {
       const b = SOLIDS[i];
-      if (b.floor || b[1] > pos.y + (b.over ? 0 : 1.85)) continue;   // overhead: walk under it
+      if (b[1] > pos.y + 1.85) continue;   // overhead: walk under it
       const left = pos.x - (b[0] - RADIUS), right = b[3] + RADIUS - pos.x;
       const near = pos.z - (b[2] - RADIUS), far = b[5] + RADIUS - pos.z;
       if (left <= 0 || right <= 0 || near <= 0 || far <= 0) continue;
@@ -99,13 +84,11 @@ export function createWorld(scene, renderer) {
   }
 
   // Distance along a unit `dir` to the first solid or the floor; the surface normal goes into `normal`.
-  // Train windows let it through unless `glass` is set.
-  function raycast(o, d, max, normal, glass = false) {
+  function raycast(o, d, max, normal) {
     let best = max;
     if (d.y < 0 && -o.y / d.y < best) { best = Math.max(0, -o.y / d.y); normal.set(0, 1, 0); }
     for (let i = 0; i < SOLIDS.length; i++) {
       const b = SOLIDS[i];
-      if (b.glass && !glass) continue;
       let near = -Infinity, far = Infinity, axis = 0;
       for (let a = 0; a < 3; a++) {
         const from = a === 0 ? o.x : a === 1 ? o.y : o.z, step = a === 0 ? d.x : a === 1 ? d.y : d.z;

@@ -1,11 +1,11 @@
 // Shared surface shading: baked sky light and far sun shadows, the arena's textures, puddles.
-// The real shadow map only covers the ground near the player; past that, assets/arena/sun.webp takes over.
+// The real shadow map only covers the ground near the player; past that, assets/town/sun.webp takes over.
 import * as THREE from 'three';
-import { HALL, MAP } from './arena.js';
-import { CARS } from './train.js';
+import { HALL, LOOK, MAP } from './arena.js';
+import { recipes } from './skins.js';
 import { onQuality, quality } from './quality.js';
 
-const DIR = './assets/arena/';
+const DIR = './assets/town/';
 export const loading = new THREE.LoadingManager();
 let allIn;
 export const loaded = new Promise((done) => { allIn = done; });   // every arena file has arrived
@@ -63,7 +63,7 @@ onQuality(() => {
     material.needsUpdate = true;
   }
 });
-const sky = { value: texture('light', { repeat: false }) }, sun = { value: texture('sun', { repeat: false }) };
+const sky = { value: texture(LOOK.light, { repeat: false }) }, sun = { value: texture(LOOK.sun, { repeat: false }) };
 const lamps = { value: new THREE.Color(1, 0.82, 0.58).multiplyScalar(0.55) };
 
 const f = (n) => n.toFixed(2);
@@ -74,8 +74,6 @@ const HELPERS = `#include <common>
   float cloud(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(grain(i), grain(i + vec2(1, 0)), f.x), mix(grain(i + vec2(0, 1)), grain(i + vec2(1, 1)), f.x), f.y); }
   float inHall(vec3 p) { return step(${f(HALL.x0)}, p.x) * step(p.x, ${f(HALL.x1)}) * step(abs(p.z), ${f(HALL.z)}) * step(p.y, ${f(HALL.h)}); }
-  float inCar(vec3 p) { float z = abs(p.z); return step(abs(p.x + 27.5), 1.7) * step(0.3, p.y) * step(p.y, 3.1)
-    * max(step(${f(CARS[0].z - 7.5)}, z) * step(z, ${f(CARS[0].z + 9.6)}), step(${f(CARS[2].z - 7.5)}, z) * step(z, ${f(CARS[2].z + 9.6)})); }
   vec2 onMap(vec2 p) { return (p - vec2(${f(MAP.x)}, ${f(MAP.z)})) / vec2(${f(MAP.w)}, ${f(MAP.d)}); }
   vec2 facing() { return vOut.xz / max(length(vOut), 0.001); }
   // 1 in sunlight, 0 in shade: baked at the ground, at chest height and at deck height.
@@ -93,12 +91,12 @@ const AMBIENT = `#include <aomap_fragment>
   vec2 at = vSpot.xz + facing() * 0.35;
   vec2 open = textureLod(uSky, onMap(at), 0.0).rg;
   vec3 air = vec3(at.x, vSpot.y - 0.05, at.y);
-  float indoors = max(inHall(air), inCar(air));
+  float indoors = inHall(air);
   float bright = mix(mix(open.r, open.g, clamp(vSpot.y / 1.6, 0.0, 1.0)), 1.0, smoothstep(1.6, 4.2, vSpot.y));
-  bright = max(mix(bright, min(open.r, 0.4) * 0.55 + 0.04, indoors), 0.05);
+  bright = max(mix(bright, min(open.r, 0.4) * 0.55 + 0.04, indoors), 0.3);
   reflectedLight.indirectDiffuse *= bright;
   reflectedLight.indirectSpecular *= bright;
-  reflectedLight.indirectDiffuse += indoors * (1.0 + inCar(air)) * uLamps * diffuseColor.rgb * (0.35 + 0.65 * open.r) * (0.75 + 0.25 * vOut.y / max(length(vOut), 0.001));`;
+  reflectedLight.indirectDiffuse += indoors * uLamps * diffuseColor.rgb * (0.35 + 0.65 * open.r) * (0.75 + 0.25 * vOut.y / max(length(vOut), 0.001));`;
 // The sun reaches past the shadow map with the baked shade; lights that add nothing here are skipped.
 const SUNLIT = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );',
   `getDirectionalLightInfo( directionalLight, directLight );
@@ -116,7 +114,7 @@ const SOFT = THREE.ShaderChunk.shadowmap_pars_fragment.replace('float getShadow(
 const BUMPS = THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.z = sqrt(max(0.0, 1.0 - dot(mapN.xy, mapN.xy)));\n\tmapN.xy *= normalScale;');
 
 // Gives a MeshStandardMaterial the arena's light. `kind` true adds fine concrete grain and puddles in
-// the open; 'paint' redraws the edges of painted lines crisply at any distance.
+// the open; 'street' also breaks it up into the pictures in userData.under; 'paint' redraws the edges of painted lines crisply at any distance.
 const lits = [];
 export function lit(material, kind = false) {
   lits.push(material);
@@ -143,7 +141,7 @@ export function lit(material, kind = false) {
     if (!kind) return;
     s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
         float broad = cloud(vSpot.xz * 0.16) * 0.6 + cloud(vSpot.xz * 0.43 + 7.0) * 0.3 + cloud(vSpot.xz * 1.7) * 0.1;
-        float outside = 1.0 - inHall(vSpot), puddle = smoothstep(0.60, 0.68, broad) * outside, damp = smoothstep(0.50, 0.66, broad) * outside;
+        float outside = 1.0 - inHall(vSpot), puddle = smoothstep(0.68, 0.74, broad) * outside, damp = smoothstep(0.50, 0.66, broad) * outside;
         diffuseColor.rgb *= (0.84 + 0.32 * cloud(vSpot.xz * 0.09 + 20.0)) * (1.0 - 0.42 * damp);
         // Grit and hairline speckle, fading out before it could shimmer.
         float close = 1.0 - smoothstep(4.0, 14.0, length(vViewPosition));
@@ -155,6 +153,18 @@ export function lit(material, kind = false) {
       .replace(BUMPS, `vec3 flatNormal = normal;
         ${BUMPS}
         normal = normalize(mix(normal, flatNormal, puddle));`);
+    if (kind === 'street') {
+      s.fragmentShader = s.fragmentShader.replace('indirectSpecular *= bright;', 'indirectSpecular *= bright * 0.3;');   // wet, not white, under a pale sky
+      const [under, bumps] = material.userData.under;
+      Object.assign(s.uniforms, { uUnder: { value: under }, uUnderN: { value: bumps } });
+      s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D uUnder; uniform sampler2D uUnderN; float gMud;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float edge = cloud(vSpot.xz * 0.11 + 40.0) * 0.62 + cloud(vSpot.xz * 0.5 + 9.0) * 0.26 + cloud(vSpot.xz * 2.3) * 0.12 + 0.16 * smoothstep(-29.0, -34.0, vSpot.x);
+          vec4 soil = texture2D(uUnder, vMapUv * 1.3);
+          gMud = smoothstep(0.53, 0.60, edge + (soil.g - 0.3) * 0.22);
+          diffuseColor.rgb = mix(diffuseColor.rgb, soil.rgb, gMud);`)
+        .replace(BUMPS, BUMPS.replace('texture2D( normalMap, vNormalMapUv )', 'mix(texture2D( normalMap, vNormalMapUv ), texture2D( uUnderN, vMapUv * 1.3 ), gMud)'));
+    }
   };
   material.customProgramCacheKey = () => (kind ? `lit ${kind}` : 'lit');
   return material;
@@ -173,22 +183,6 @@ function surface(name, { paint = name, metal = 1, color = 0xffffff, lift = 1 } =
 }
 const glow = (colour, power) => new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(power) });
 
-const RECIPES = {
-  // Names used inside kit.glb.
-  tile_painted_gun_metal: () => surface('gun_metal'),
-  scifi_car_glass: () => lit(new THREE.MeshStandardMaterial({ color: 0x10202a, roughness: 0.08, metalness: 0.6 })),
-  flat_emitter_powerful_white: () => glow(0xfff1d8, 3), flat_emitter_orange: () => glow(0xff8a2a, 2), cycles_glow_orange: () => glow(0xffa040, 2),
-  // The walk-in train cars.
-  window: () => lit(new THREE.MeshStandardMaterial({ color: 0x24383f, roughness: 0.06, metalness: 0.3, transparent: true, opacity: 0.32, depthWrite: false })),
-  cabin: () => surface('panels', { metal: 0, color: 0xe6eef0, lift: 6.5 }), seat: () => surface('rivet', { metal: 0, color: 0x2f8f96, lift: 3.2 }),
-  // Walls, floors and trim.
-  wallBlue: () => surface('panels_red', { paint: 'panels_blue', metal: 0.25, lift: 1.9 }), wallRed: () => surface('panels_red', { metal: 0.25, lift: 1.9 }),
-  yard: () => surface('rivet', { metal: 0.2, color: 0xfff3e0, lift: 2 }), hall: () => surface('panels', { metal: 0.2, color: 0xfff0d8, lift: 2.6 }),
-  drum: () => surface('rivet', { metal: 0.3, color: 0xe9e4d8, lift: 2.4 }),
-  rail: () => surface('rivet', { metal: 0.2, color: 0xe0a32a, lift: 2.6 }), roofing: () => surface('floor_plate', { metal: 0.6 }),
-  hallFloor: () => surface('floor_plate', { metal: 0.55, color: 0xb9b4aa }), dark: () => surface('gun_metal', { metal: 0.7, color: 0xb4b8be, lift: 1.3 }),
-  grip: () => surface('antislip', { metal: 0.45, color: 0xc4c8cc }),
-  glowBlue: () => glow(0x2f9dff, 2.2), glowRed: () => glow(0xff4a2e, 2.2), glowWarm: () => glow(0xffd9a0, 2.4),
-};
+const RECIPES = recipes({ surface, lit, glow, texture });
 const made = {};
 export const material = (name) => (made[name] ??= (RECIPES[name] ?? (() => surface(name)))());

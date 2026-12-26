@@ -1,3 +1,4 @@
+Satchel Run (repo name: Missouri-Aftermath-, localStorage keys keep the old prefix)
 Project Rules & Architecture Tech Stack & Targets
 - Engine: Vanilla JavaScript (ES Modules) + Three.js (0.170.0 via importmap CDN).
 - Build: Zero build tools, zero npm packages, zero bundlers. Must run natively via GitHub Pages.
@@ -12,13 +13,16 @@ Flexible File Structure (Grow as needed)
   - styles.css — fullscreen layout, debug HUD (no exports)
   - controls.js — keyboard and mouse go through binds.js; exports createControls(canvas) → { state, update(), endFrame(), setDeadzone(v) }; state: mode, moveX, moveY, lookX, lookY, lookDX, lookDY, A, B, X, Y, L3, LT, RT, LB, RB, R3, dpadUp, dpadDown, dpadLeft, dpadRight, jumpPressed, slideTap, reloadPressed, use (held X / reload key: plant, defuse), menuPressed, confirmPressed, toggleDebug, pad, lastButton
   - player.js — exports createPlayer({ collide }?) → { group, update(dt, input, cameraYaw, cameraPitch), reset(x, z, yaw), health, getState(), muzzle, ammo, hasFired(), setGun(gun), setUniform(team), soldier }; collide(position) returns floor height; getState(): grounded, crouching, sprinting, aiming, speed, velY, crouchAmount, sliding, slideAmount, slideKick, stamina, winded
-  - world.js — exports createWorld(scene, renderer) → { prepare(camera, focus), burn(site, on), collide(position), raycast(origin, dir, max, normal, glass?), spawns, nodes, ready }; call prepare once a frame after everything has moved and before drawing: matrices, props, shadows; train windows stop raycasts only when `glass` is true; freight models, ground, collision; collide returns floor height; ready resolves when every asset is in
-  - walls.js — exports createWalls(root); walls, hall, deck, ramps, trim and light strips, merged per material
+  - world.js — exports createWorld(scene, renderer) → { prepare(camera, focus), burn(site, on), collide(position), raycast(origin, dir, max, normal), spawns, nodes, ready }; call prepare once a frame after everything has moved and before drawing: matrices, props, shadows; models, ground, collision; collide returns floor height; ready resolves when every asset is in
+  - walls.js — exports createWalls(root); draws every WALLS box and trim.js's extras, merged per material
+  - trim.js — exports SKIN { wall skin: [material, metres per repeat] }, dress(block, root); blast walls, razor wire, overpass, factory openings, broken tops, house shells outside the walls
   - sky.js — exports createSky(scene, renderer) → { sun, toSun, ready }; sky photo, the sun light, hall lamps, sunbeams
   - graphics.js — exports createGraphics(canvas, camera, scene) → { renderer, pace(gap), warm(), draw() }; renderer, dynamic resolution, spread-out uploads, one restart after a lost WebGL context; draw() goes through post.js in Ultra
-  - materials.js — exports loading (LoadingManager), loaded (promise), FOCUS, REACH, texture(name, { colour, repeat, channels }?) (shrinks to the mode's limit; *_n files are stored as two channels), lit(material, kind: true (ground) | 'paint' ?), material(name); shared shading with baked sky light and far sun shadows. If arena.js changes, assets/arena/light.webp and sun.webp must be re-baked
-  - markings.js — exports createMarkings(anisotropy, pixelsPerMetre?) → texture; painted lines, arrows and hazard boxes on the yard
-  - nodes.js — exports NODES [{ x, z, y }]; generated bot path nodes for arena.js, the last six on the deck
+  - materials.js — exports loading (LoadingManager), loaded (promise), FOCUS, REACH, texture(name, { colour, repeat, channels }?) (shrinks to the mode's limit; *_n files are stored as two channels), lit(material, kind: 'street' (asphalt breaking up into userData.under) | 'paint' ?), material(name); shared shading with baked sky light and far sun shadows. If the layout changes, nodes.js and assets/town/light.webp and sun.webp must be re-baked
+  - markings.js — exports createMarkings(anisotropy, pixelsPerMetre?) → texture; road lines, tank tracks, scorch marks and bomb-site paint
+  - skins.js — exports recipes({ surface, lit, glow, texture }) → { name: () => material }; every arena material by the names used in kit.glb.gz and trim.js
+  - smoke.js — exports createSmoke(scene); smoke columns beyond the walls, one draw call
+  - nodes.js — exports NODES [{ x, z, y }]; generated bot path nodes for town.js, the last six on the deck
   - match.js — exports GOALS { bomb, tdm }, createMatch(scene, world, player, on) → { score, team, mode, you, over, bomb (set by main.js), everyone, start(team, visible?, mode?), round(), update(dt, crouch), raycast(origin, dir, max), damage(gun, distance), hurt(fighter, amount, team), win(team), nearestEnemy() }; 5v5 in bomb mode or team deathmatch: targets, damage, respawns, score. `on`: shot(…, wall, atYou), playerHurt(by, amount), playerDown, kill, score, over, restart; respawns pick the safest of SPAWNS.all, and favour the side with the bomb
   - main.js — entry point: renderer, scene, camera, over-shoulder camera, tone mapping, debug HUD, 60fps loop (no exports)
   - weapon.js — exports HELD, createWeapon(lamp?) → { root, muzzle, gun, hold: { y, z, short }, ammo: { mag, size, reserve, reloading, progress, seconds }, setGun(gun), refill(), update(dt, trigger, steady, stride, phase, time, reload) → fired }; loads assets/guns.glb
@@ -36,12 +40,15 @@ Flexible File Structure (Grow as needed)
   - cover.js — exports createCover(world) → { out: { x, z, peekX, peekZ, found }, find(pos, playerPos, reach, avoidX?, avoidZ?) → found }; cover and peek spots
   - nav.js — exports createNav(world) → { nodes, links, walkable(ax, az, bx, bz, floor?), nearest(x, z, y?), route(x, z, y, goal, path) → count }; bot path finding, with ramps and the deck
   - health.js — exports createHealth({ maxHp, regenDelay, regenRate }?) → { hp, maxHp, timeSinceDamage, regenerating, damage(amount) → eliminated, update(dt), reset() }; attach to every character
-  - arena.js — exports X0, X1, HALF_Z, MAP { x, z, w, d }, HALL, DECK, RAMP, RAMP_OPEN, TANKS, PROPS, WALLS, SOLIDS, SPAWNS { blue, red, all }, LANES, COVER, SITES { blue, red }, DROPS, rampHeight(x, z); mirrored Freight Yard layout data
+  - bounds.js — exports X0, X1, HALF_Z, MAP { x, z, w, d }, HALL (factory), DECK (overpass), RAMP, RAMP_OPEN, LANES; fixed measurements
+  - layout.js — exports createLayout(sizes, swap?) → { PROPS, WALLS, SOLIDS, solid, put, pair, wall, walls }; places pieces on both halves at once
+  - town.js — exports SIZE, PROPS, WALLS, SOLIDS, SITES { blue, red }, DROPS, START, RETURN, NO_COVER, BACKDROP, LOOK (files, fog, sunlight); the layout of Misery, the only map
+  - ruins.js — exports RUBBLE, buildRuins(layout); the brick houses you can enter
+  - arena.js — exports everything from bounds.js, plus PROPS, WALLS, SOLIDS, SITES, DROPS, LOOK, BACKDROP, SPAWNS { blue, red, all }, COVER, rampHeight(x, z)
   - hud.js — exports createHud({ onReload }?) → { health(health), stamina(playerState), ammo(ammo), spread(radius), gunName(name), score(team, enemy), banner(text), feed(by, victim, gun, head), hurt(), marker(head), debug(now, input) }
   - threats.js — exports createThreats(root) → { add(by { position }, amount), update(dt, position, yaw), clear() }; arcs around the crosshair pointing at whoever is shooting you (red hit, amber near miss)
-  - train.js — exports CARS [{ z, s }], trainSolids(), trainFloor(x, z) → floor height, furnish(block); the four walk-in train cars: collision, floors, interiors (solids may carry flags glass, over, floor)
   - quality.js — exports MODES (Performance, High, Ultra), DETECTED, quality (the live values), setQuality(index), onQuality(listener); graphics modes and device detection. The mode changes when the settings menu closes
-  - props.js — exports createProps(root, list) → { ready, casters, cull(camera), burn(site, on), outOfSight(position, eye) }; all freight from kit.glb, with per-copy culling and three detail levels (name, name_lod1, name_lod2 share vertices)
+  - props.js — exports createProps(root, list) → { ready, casters, cull(camera), burn(site, on), outOfSight(position, eye) }; all models from assets/town/kit.glb.gz (gzipped, unpacked in the browser), with per-copy culling and three detail levels (name, name_lod1, name_lod2 share vertices)
   - shadows.js — exports movers (meshes that move and cast shadows; push new ones here), createShadows(renderer, sun, toSun, still) → { render(focus) }; still shadows are cached, movers drawn on top each frame
   - post.js — exports createPost(renderer, scene, camera) → { render(), setSize(w, h), dispose() }; Ultra only: ambient occlusion and glow
   - legs.js — exports createLegs(world, nav, out) → { goal, moved, scraped, goTo, move, follow, settle, reset, lastLeg() }; bot movement, used by brain.js

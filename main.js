@@ -161,9 +161,9 @@ function update(dt) {
   head.y += 1.7 - player.getState().crouchAmount * 0.4 - player.getState().slideAmount * 0.55;
   // Walls pull the camera in: first the shoulder offset, then the distance behind.
   const shoulder = 0.8 - aim * 0.15;
-  pivot.copy(head).addScaledVector(right, Math.max(0, world.raycast(head, right, shoulder + 0.2, normal, true) - 0.2));
+  pivot.copy(head).addScaledVector(right, Math.max(0, world.raycast(head, right, shoulder + 0.2, normal) - 0.2));
   rayDir.copy(look).negate();
-  const back = Math.max(0.3, world.raycast(pivot, rayDir, 4.45 - aim * 2.2, normal, true) - 0.25);
+  const back = Math.max(0.3, world.raycast(pivot, rayDir, 4.45 - aim * 2.2, normal) - 0.25);
   camera.position.copy(pivot).addScaledVector(rayDir, back);
   camera.position.y = Math.max(0.3, camera.position.y);
   aimPoint.copy(pivot).addScaledVector(look, 12);

@@ -1,15 +1,15 @@
 // The photographed morning sky, the sun (its shadows are in shadows.js), hall lamps and sunbeams.
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { HALL } from './arena.js';
+import { HALL, LOOK } from './arena.js';
 import { loading } from './materials.js';
 import { onQuality, quality } from './quality.js';
 
-const SUN = new THREE.Vector3(-0.74, 0.62, 0.27).normalize();   // assets/arena/sun.webp was baked with this
+const SUN = new THREE.Vector3(-0.74, 0.62, 0.27).normalize();   // assets/town/sun.webp was baked with this
 const TURN = (0.6036 - 0.5) * Math.PI * 2 - Math.atan2(SUN.z, SUN.x);   // lines the photo's sun up with it
 
 export function createSky(scene, renderer) {
-  const sun = new THREE.DirectionalLight(0xffe2b4, 4.2);
+  const sun = new THREE.DirectionalLight(...LOOK.sunlight);
   sun.castShadow = true;
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.05;
@@ -19,13 +19,13 @@ export function createSky(scene, renderer) {
     lamp.position.set(20, 4.6, z);
     scene.add(lamp);
   }
-  scene.fog = new THREE.FogExp2(0xc9c0ae, 0.0024);
-  scene.environmentIntensity = 1.5;
-  scene.backgroundIntensity = 1.15;
+  scene.fog = new THREE.FogExp2(...LOOK.fog);
+  scene.environmentIntensity = LOOK.bright;
+  scene.backgroundIntensity = LOOK.backdrop;
   scene.environmentRotation.y = scene.backgroundRotation.y = TURN;
 
   const ready = Promise.all([
-    new RGBELoader(loading).loadAsync('./assets/arena/sky.hdr'), new THREE.TextureLoader(loading).loadAsync('./assets/arena/sky.jpg'),
+    new RGBELoader(loading).loadAsync(LOOK.hdr), new THREE.TextureLoader(loading).loadAsync(LOOK.sky),
   ]).then(([day, picture]) => {
     const { toHalfFloat, fromHalfFloat } = THREE.DataUtils, px = day.image.data;
     for (let i = 0; i < px.length; i++) if (i % 4 !== 3 && fromHalfFloat(px[i]) > 6) px[i] = toHalfFloat(6);   // the lamp above is the sun

@@ -2,12 +2,12 @@
 // out of view or fully behind something solid.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { HALF_Z, WALLS, X0, X1 } from './arena.js';
+import { HALF_Z, LOOK, WALLS, X0, X1 } from './arena.js';
 import { loading, material } from './materials.js';
 import { quality } from './quality.js';
 
-// Plain boxes stand in for these in the shadow map; a train car's lining casts for it.
-const STAND_IN = { container: [2.9, 3, 6], containerGrey: [2.9, 3, 6] }, NO_SHADOW = ['coach'];
+// Plain boxes stand in for these in the shadow map.
+const STAND_IN = LOOK.boxes, NO_SHADOW = LOOK.noShadow;
 const UP = new THREE.Vector3(0, 1, 0), TALL = 2.4, WIDE = 2.4;
 
 // `list` holds { model, x, y, z, yaw, team, far? }; `far` ones cast no shadow.
@@ -19,8 +19,8 @@ export function createProps(root, list) {
   const blockers = [[X0 - 0.4, 0, -HALF_Z, X0 - 0.1, 5, HALF_Z], [X1 + 0.1, 0, -HALF_Z, X1 + 0.4, 5, HALF_Z], [X0, 0, HALF_Z + 0.1, X1, 5, HALF_Z + 0.4], [X0, 0, -HALF_Z - 0.4, X1, 5, -HALF_Z - 0.1]];
   for (const w of WALLS) if (!['blue', 'red', 'rail', 'beam'].includes(w.skin) && w.h > 2 && (w.w > WIDE || w.d > WIDE)) blockers.push([w.x - w.w / 2, w.y, w.z - w.d / 2, w.x + w.w / 2, w.y + w.h, w.z + w.d / 2]);
   for (const o of list) if (STAND_IN[o.model] && !o.far && Math.abs(Math.sin(o.yaw * 2)) < 0.02) {
-    const turned = Math.abs(Math.sin(o.yaw)) > 0.5, w = turned ? 2.85 : 1.25, d = turned ? 1.25 : 2.85;
-    blockers.push([o.x - w, o.y + 0.25, o.z - d, o.x + w, o.y + 2.8, o.z + d]);
+    const turned = Math.abs(Math.sin(o.yaw)) > 0.5, [a, b, c] = STAND_IN[o.model], w = (turned ? c : a) / 2 - 0.15, d = (turned ? a : c) / 2 - 0.15;
+    blockers.push([o.x - w, o.y + 0.25, o.z - d, o.x + w, o.y + b - 0.2, o.z + d]);
   }
 
   // Whether the box blocks the straight line from `eye` to a point.
@@ -47,12 +47,14 @@ export function createProps(root, list) {
     return false;
   }
 
-  const ready = new GLTFLoader(loading).loadAsync('./assets/arena/kit.glb').then(({ scene }) => {
+  const ready = new THREE.FileLoader(loading).setResponseType('blob').loadAsync(LOOK.kit)
+    .then((file) => new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+    .then((data) => new GLTFLoader(loading).parseAsync(data, '')).then(({ scene }) => {
     const parts = (name) => { const out = []; scene.getObjectByName(name).traverse((o) => { if (o.isMesh) out.push(o); }); return out; };
     const place = (o) => m.compose(p.set(o.x, o.y, o.z), q.setFromAxisAngle(UP, o.yaw), size.set(1, 1, 1));
     const kinds = new Map(), shades = new Map();
     for (const o of list) {
-      const key = `${o.model}|${o.team === 'blue' ? 'blue' : ''}`;
+      const key = o.model;
       if (!kinds.has(key)) kinds.set(key, []);
       kinds.get(key).push(o);
       if (o.far || NO_SHADOW.includes(o.model)) continue;
@@ -61,14 +63,13 @@ export function createProps(root, list) {
       shades.get(patch).push(o);
     }
     for (const [key, items] of kinds) {
-      const [model, team] = key.split('|');
+      const model = key;
       box.makeEmpty();
       for (const { geometry } of parts(model)) { geometry.computeBoundingBox(); box.union(geometry.boundingBox); }
       const { min, max } = box, corners = [];
       for (let k = 0; k < 8; k++) corners.push(new THREE.Vector3(k & 1 ? max.x : min.x, k & 2 ? max.y : min.y, k & 4 ? max.z : min.z));
       const levels = ['', '_lod1', '_lod2'].map((level) => parts(model + level).map(({ geometry, material: { name } }) => {
-        const skin = name === 'container2' && team ? 'container1' : name === 'scifi_car_glass' && model === 'coach' ? 'window' : name;
-        const mesh = new THREE.InstancedMesh(geometry, material(skin), items.length);
+        const mesh = new THREE.InstancedMesh(geometry, material(name), items.length);
         if (items.some((o) => o.site)) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(items.length * 3).fill(1), 3);
         mesh.receiveShadow = !mesh.material.isMeshBasicMaterial;
         mesh.frustumCulled = mesh.visible = false;   // cull() decides, copy by copy
