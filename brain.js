@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DECK, HALF_Z, LANES } from './arena.js';
 
 export const PATROL = 0, ENGAGE = 1, COVER = 2, DOWN = 3, PUSH = 4;
-const THINK = 0.1, SIGHT = 62, REACTION = 0.22, MEMORY = 1.2, GRACE = 0.4;
+const THINK = 0.1, SIGHT = 80, REACTION = 0.22, MEMORY = 1.2, GRACE = 0.4;
 // Matched to the player: walk and strafe 5.5, sprint 9.
 const RUN = 8, SPRINT = 9, STRAFE = 5.5, SLIDE = 13, ACCEL = 14, FALL = 30;
 
@@ -109,7 +109,7 @@ export function createBrain(world, health, nav, cover, side) {
   function patrol(pos, player) {
     if (opening) { opening = false; advance(pos, side * between(5, 11)); return; }
     if (Math.random() < 0.35) lane = (Math.random() * LANES.length) | 0;
-    advance(pos, THREE.MathUtils.clamp(player.z + between(-9, 9), -HALF_Z + 12, HALF_Z - 12));
+    advance(pos, THREE.MathUtils.clamp(player.z + between(-9, 9), -HALF_Z + 18, HALF_Z - 18));
   }
 
   function engage(wait) {
@@ -137,8 +137,8 @@ export function createBrain(world, health, nav, cover, side) {
     out.shots = 0;
     flankLeg = 1;
     pushWait = 8;
-    if (Math.random() < 0.35) lane = lane === 1 ? (Math.random() < 0.65 ? 0 : 2) : 1;
-    advance(pos, THREE.MathUtils.clamp(seen.z + between(-6, 6), -HALF_Z + 10, HALF_Z - 10));
+    if (Math.random() < 0.35) lane = [Math.random() < 0.5 ? 1 : 3, Math.random() < 0.6 ? 0 : 2, 1, 0][lane];   // to a neighbour
+    advance(pos, THREE.MathUtils.clamp(seen.z + between(-6, 6), -HALF_Z + 14, HALF_Z - 14));
   }
 
   // Line of sight and state changes, ten times a second.

@@ -29,7 +29,7 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
 #feed .blue { color: #6ec0ff; }
 #feed .red { color: #ff8468; }
 #sound-hint {
-  position: fixed; z-index: 6; right: 16px; bottom: 120px; padding: 8px 14px; background: #ffc766; color: #1f1a12; font-size: 14px; font-weight: 700;
+  position: fixed; z-index: 6; right: 16px; bottom: 120px; padding: 8px 14px; background: #ffb21a; color: #1f1a12; font-size: 14px; font-weight: 700;
 }
 #sound-hint[hidden] { display: none; }
 #loading {
@@ -37,7 +37,7 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
   background: #57503f; color: #ece8e1; font-size: 15px; transition: opacity 0.5s;
 }
 #loading b { font-size: clamp(20px, 4vw, 34px); letter-spacing: 0.12em; }
-#loading i { height: 5px; background: linear-gradient(90deg, #ffc766 var(--done, 2%), rgba(255, 255, 255, 0.2) 0); }
+#loading i { height: 5px; background: linear-gradient(90deg, #ffb21a var(--done, 2%), rgba(255, 255, 255, 0.2) 0); }
 #banner {
   position: absolute; top: 22%; width: 100%; text-align: center; color: #fff;
   font-size: 26px; font-weight: 700; letter-spacing: 0.25em; text-shadow: 0 2px 8px #000;
@@ -84,9 +84,22 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
 @keyframes pulse { from { opacity: 1; } to { opacity: 0.45; } }
 #hurt {
   position: absolute; inset: 0; opacity: 0;
-  background: radial-gradient(ellipse at center, transparent 50%, rgba(255, 30, 50, 0.65) 100%);
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(255, 30, 50, 0.28) 100%);
 }
 #hurt.on { animation: fade 0.45s ease-out; }
+/* Where shots come from: see threats.js. Each .threat is turned to point at the shooter. */
+.threat { position: absolute; inset: 0; opacity: 0; will-change: transform, opacity; }
+#threats { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.threat svg { position: absolute; width: min(56vh, 440px); height: min(56vh, 440px); transform: translate(-50%, -50%); filter: drop-shadow(0 0 5px rgba(0, 0, 0, 0.65)); }
+.threat .line { fill: none; stroke: #ff3b30; stroke-width: inherit; stroke-linecap: round; }
+.threat .tip { fill: #ff3b30; stroke: none; }
+.threat.miss .line { stroke: #ffb21a; }
+.threat.miss .tip { display: none; }
+.threat i {
+  position: absolute; width: 130vmax; height: 130vmax; transform: translate(-50%, -50%);
+  background: conic-gradient(from -42deg, transparent, rgba(255, 30, 40, 0.75) 42deg, transparent 84deg, transparent);
+  -webkit-mask: radial-gradient(circle, transparent 22vmax, #000 58vmax); mask: radial-gradient(circle, transparent 22vmax, #000 58vmax);
+}
 /* Four diagonal ticks around the crosshair. */
 #marker { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; opacity: 0; color: #fff; }
 #marker::before, #marker::after {

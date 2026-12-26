@@ -21,7 +21,7 @@ export function createSky(scene, renderer) {
     lamp.position.set(20, 4.6, z);
     scene.add(lamp);
   }
-  scene.fog = new THREE.FogExp2(0xc9c0ae, 0.0042);
+  scene.fog = new THREE.FogExp2(0xc9c0ae, 0.0024);
   scene.environmentIntensity = 1.5;
   scene.backgroundIntensity = 1.15;
   scene.environmentRotation.y = scene.backgroundRotation.y = TURN;

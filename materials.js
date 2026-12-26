@@ -1,7 +1,7 @@
 // Shared surface shading: baked sky light and far sun shadows, the arena's textures, puddles.
 // The real shadow map only covers the ground near the player; past that, assets/arena/sun.webp takes over.
 import * as THREE from 'three';
-import { HALL } from './arena.js';
+import { HALL, MAP } from './arena.js';
 
 const DIR = './assets/arena/';
 export const loading = new THREE.LoadingManager();
@@ -19,7 +19,7 @@ export function texture(name, { colour = false, repeat = true } = {}) {
   t.flipY = false;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   else { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
-  t.anisotropy = 4;
+  t.anisotropy = 16;   // keeps ground and walls sharp at a slant
   if (colour) t.colorSpace = THREE.SRGBColorSpace;
   shared.set(name, t);
   return t;
@@ -35,7 +35,7 @@ const HELPERS = `#include <common>
   float cloud(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(grain(i), grain(i + vec2(1, 0)), f.x), mix(grain(i + vec2(0, 1)), grain(i + vec2(1, 1)), f.x), f.y); }
   float inHall(vec3 p) { return step(${f(HALL.x0)}, p.x) * step(p.x, ${f(HALL.x1)}) * step(abs(p.z), ${f(HALL.z)}) * step(p.y, ${f(HALL.h)}); }
-  vec2 onMap(vec2 p) { return (p + vec2(31.0, 45.0)) / vec2(62.0, 90.0); }
+  vec2 onMap(vec2 p) { return (p - vec2(${f(MAP.x)}, ${f(MAP.z)})) / vec2(${f(MAP.w)}, ${f(MAP.d)}); }
   vec2 facing() { return vOut.xz / max(length(vOut), 0.001); }
   // 1 in sunlight, 0 in shade: baked at the ground, at chest height and at deck height.
   float farSun() {
@@ -44,7 +44,8 @@ const HELPERS = `#include <common>
     vec3 lit = textureLod(uSun, onMap(vSpot.xz + facing() * 0.25), 0.0).rgb;
     float shade = vSpot.y < 1.6 ? mix(lit.r, lit.g, clamp(vSpot.y / 1.6, 0.0, 1.0)) : mix(lit.g, lit.b, clamp((vSpot.y - 1.6) / 1.75, 0.0, 1.0));
     shade = mix(shade, 1.0, smoothstep(5.2, 6.4, vSpot.y) * (1.0 - inHall(vSpot)));
-    shade = max(shade, step(31.0, max(abs(vSpot.x), abs(vSpot.z) - 14.0)));
+    vec2 edge = abs(onMap(vSpot.xz) - 0.5);
+    shade = max(shade, step(0.5, max(edge.x, edge.y)));
     return mix(1.0, shade, away);
   }`;
 const AMBIENT = `#include <aomap_fragment>
@@ -59,8 +60,9 @@ const AMBIENT = `#include <aomap_fragment>
 const SUNLIT = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );',
   'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= farSun();');
 
-// Gives a MeshStandardMaterial the arena's light. `ground` adds puddles, out in the open only.
-export function lit(material, ground = false) {
+// Gives a MeshStandardMaterial the arena's light. `kind` true adds fine concrete grain and puddles in
+// the open; 'paint' redraws the edges of painted lines crisply at any distance.
+export function lit(material, kind = false) {
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uSky: sky, uSun: sun, uLamps: lamps, uFocus: FOCUS });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot; varying vec3 vOut;')
@@ -72,18 +74,28 @@ export function lit(material, ground = false) {
         vSpot = (modelMatrix * spot).xyz; vOut = mat3(modelMatrix) * outward;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', HELPERS)
       .replace('#include <lights_fragment_begin>', SUNLIT).replace('#include <aomap_fragment>', AMBIENT);
-    if (!ground) return;
+    if (kind === 'paint') {
+      s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        float ink = texture2D(map, vMapUv).a, soft = max(fwidth(ink) * 0.75, 0.02);
+        diffuseColor.a = max(min(ink, 0.38), 0.88 * smoothstep(0.5 - soft, 0.5 + soft, ink));`);
+      return;
+    }
+    if (!kind) return;
     s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
         float broad = cloud(vSpot.xz * 0.16) * 0.6 + cloud(vSpot.xz * 0.43 + 7.0) * 0.3 + cloud(vSpot.xz * 1.7) * 0.1;
         float outside = 1.0 - inHall(vSpot), puddle = smoothstep(0.60, 0.68, broad) * outside, damp = smoothstep(0.50, 0.66, broad) * outside;
-        diffuseColor.rgb *= (0.84 + 0.32 * cloud(vSpot.xz * 0.09 + 20.0)) * (1.0 - 0.42 * damp);`)
+        diffuseColor.rgb *= (0.84 + 0.32 * cloud(vSpot.xz * 0.09 + 20.0)) * (1.0 - 0.42 * damp);
+        // Grit and hairline speckle, fading out before it could shimmer.
+        float close = 1.0 - smoothstep(4.0, 14.0, length(vViewPosition));
+        float grit = cloud(vSpot.xz * 38.0) * 0.6 + cloud(vSpot.xz * 95.0) * 0.4;
+        diffuseColor.rgb *= 1.0 + close * outside * (grit - 0.5) * 0.55;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor * (1.0 - 0.3 * damp), 0.045, puddle);`)
       .replace('#include <normal_fragment_maps>', `vec3 flatNormal = normal;
         #include <normal_fragment_maps>
         normal = normalize(mix(normal, flatNormal, puddle));`);
   };
-  material.customProgramCacheKey = () => (ground ? 'ground' : 'lit');
+  material.customProgramCacheKey = () => (kind ? `lit ${kind}` : 'lit');
   return material;
 }
 
@@ -108,6 +120,7 @@ const RECIPES = {
   // Walls, floors and trim.
   wallBlue: () => surface('panels_red', { paint: 'panels_blue', metal: 0.25, lift: 1.9 }), wallRed: () => surface('panels_red', { metal: 0.25, lift: 1.9 }),
   yard: () => surface('rivet', { metal: 0.2, color: 0xfff3e0, lift: 2 }), hall: () => surface('panels', { metal: 0.2, color: 0xfff0d8, lift: 2.6 }),
+  drum: () => surface('rivet', { metal: 0.3, color: 0xe9e4d8, lift: 2.4 }),
   rail: () => surface('rivet', { metal: 0.2, color: 0xe0a32a, lift: 2.6 }), roofing: () => surface('floor_plate', { metal: 0.6 }),
   hallFloor: () => surface('floor_plate', { metal: 0.55, color: 0xb9b4aa }), dark: () => surface('gun_metal', { metal: 0.7, color: 0xb4b8be, lift: 1.3 }),
   grip: () => surface('antislip', { metal: 0.45, color: 0xc4c8cc }),

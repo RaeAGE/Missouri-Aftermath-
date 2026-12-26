@@ -10,6 +10,7 @@ const SIZE = 5, RESPAWN = 4, SHIELD = 1.5, INTERVAL = 8, LOOK = 0.3;
 // Bots hit softer than their guns would for you: this much damage a second at most, and never over MAX a shot.
 const DPS = 70, MAX = 40;
 const NAMES = ['Boone', 'Clay', 'Dallas', 'Everett', 'Gasper', 'Howell', 'Jasper', 'Lamar', 'Marion', 'Nolan'];
+const NEAR = 24, SEEN = 60;   // metres an enemy must be from a spawn, and the penalty for one having a view of it
 const other = (team) => (team === 'blue' ? 'red' : 'blue');
 
 // `on` is told what happened: shot, playerHurt, playerDown, kill, score, over, restart.
@@ -42,11 +43,42 @@ export function createMatch(scene, world, player, on) {
     return mesh;
   });
 
+  // The best place to come back: nobody hostile near or watching, then close to teammates and to home.
+  const used = new Map();   // spot → when it was last taken
+  let clock = 0, opening = true;
+  function safest(f) {
+    const spots = world.spawns.all, enemies = everyone[other(f.team)], friends = everyone[f.team], home = f.team === 'blue' ? 1 : -1;
+    let best = spots[0], bestScore = -Infinity;
+    for (let i = 0; i < spots.length; i++) {
+      const spot = spots[i];
+      let s = spot.z * home * 0.35 + Math.random() * 6, closest = 45, ally = 40;
+      if (clock - (used.get(spot) ?? -99) < 3) s -= 80;
+      eye.set(spot.x, 1.6, spot.z);
+      for (let k = 0; k < enemies.length; k++) {
+        const e = enemies[k];
+        if (e.health.hp <= 0) continue;
+        dir.copy(e.position).sub(eye);
+        dir.y += 1.6;
+        const distance = dir.length();
+        closest = Math.min(closest, distance);
+        if (distance < 70 && world.raycast(eye, dir.normalize(), distance, normal) >= distance) s -= SEEN * (1.3 - distance / 100);
+      }
+      for (let k = 0; k < friends.length; k++) {
+        const { health, position } = friends[k];
+        if (friends[k] !== f && health.hp > 0) ally = Math.min(ally, Math.hypot(position.x - spot.x, position.z - spot.z));
+      }
+      s += closest * 1.1 - (closest < NEAR ? (NEAR - closest) * 12 : 0) - ally * 0.5;
+      if (s > bestScore) { bestScore = s; best = spot; }
+    }
+    used.set(best, clock);
+    return best;
+  }
+
   function spawn(f) {
     f.down = 0;
     f.shield = SHIELD;
     f.foe = null;
-    const spot = world.spawns[f.team][f.slot];
+    const spot = opening ? world.spawns[f.team][f.slot] : safest(f);
     if (f.bot) {
       f.bot.weapon.setGun(GUNS[Math.random() * GUNS.length | 0]);
       f.bot.reset(spot.x, spot.z, lanes[(f.slot + f.deaths) % lanes.length]);
@@ -70,8 +102,10 @@ export function createMatch(scene, world, player, on) {
     tint.color.set(team === 'blue' ? 0x6ec0ff : 0xff8468);
     you.deaths = 0;
     markers.forEach((m) => { m.visible = false; });
+    opening = true;
     everyone.blue.forEach(spawn);
     everyone.red.forEach(spawn);
+    opening = false;
     on.score(score, match);
   }
 
@@ -113,11 +147,11 @@ export function createMatch(scene, world, player, on) {
   let shooter = null;
   function botShot(from, to, hitFoe, hitWall, wallNormal, distance) {
     const { foe, team } = shooter, { gun } = shooter.bot.weapon;
-    on.shot(from, to, gun, team, hitWall ? wallNormal : null);
+    on.shot(from, to, gun, team, hitWall ? wallNormal : null, foe === you ? shooter : null);
     if (!hitFoe || match.over || foe.shield > 0 || foe.health.hp <= 0) return;
     const amount = Math.min(MAX, DPS / gun.rate) * damageAt(gun, distance, false) * gun.pellets / gun.damage;
     if (foe === you) {
-      on.playerHurt();
+      on.playerHurt(shooter, amount);
       if (you.health.damage(amount)) downed(you, shooter, gun, false);
     } else if (foe.bot.hurt(amount)) downed(foe, shooter, gun, false);
   }
@@ -157,6 +191,7 @@ export function createMatch(scene, world, player, on) {
   let frame = 0;
   function update(dt, crouch) {
     frame++;
+    clock += dt;
     you.crouch = crouch;
     if (match.over && (match.wait -= dt) <= 0) start(match.team);
     let mark = 0;

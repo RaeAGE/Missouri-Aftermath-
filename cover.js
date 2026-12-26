@@ -1,6 +1,6 @@
 // Finds the far side of nearby cover, and the edge to peek from. No per-call allocations.
 import * as THREE from 'three';
-import { COVER, HALF_X, HALF_Z } from './arena.js';
+import { COVER, HALF_Z, X0, X1 } from './arena.js';
 
 const GAP = 0.6;
 
@@ -34,7 +34,7 @@ export function createCover(world) {
       const near = Math.hypot(x - pos.x, z - pos.z);
       if (near > reach) continue;
       const score = near - Math.min(Math.hypot(x - player.x, z - player.z), 16) * 0.25;
-      if (score >= best || Math.abs(x) > HALF_X - 0.5 || Math.abs(z) > HALF_Z - 0.5) continue;
+      if (score >= best || x < X0 + 0.5 || x > X1 - 0.5 || Math.abs(z) > HALF_Z - 0.5) continue;
       if (Math.hypot(x - avoidX, z - avoidZ) < 2) continue;
       spot.set(x, 0, z);
       world.collide(spot);

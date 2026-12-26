@@ -36,7 +36,8 @@ export function createSounds() {
   addEventListener('visibilitychange', () => { if (audio && !document.hidden) unlock(); });
 
   // Sources are single-use in Web Audio, so each sound makes a few short-lived nodes.
-  function play(name, volume, delay = 0, rate = 1, cutoff = 0) {
+  // `side`: -1 is hard left, 1 is hard right.
+  function play(name, volume, delay = 0, rate = 1, cutoff = 0, side = 0) {
     unlock();
     const clip = clips[name];
     if (!clip || audio.state !== 'running') return;
@@ -50,15 +51,19 @@ export function createSounds() {
       filter.frequency.value = cutoff;
       source.connect(filter).connect(gain);
     } else source.connect(gain);
-    gain.connect(out);
+    if (side && audio.createStereoPanner) {
+      const pan = audio.createStereoPanner();
+      pan.pan.value = side;
+      gain.connect(pan).connect(out);
+    } else gain.connect(out);
     source.start(audio.currentTime + delay, clip.start);
   }
 
   // Far-off shots are quieter and duller. Each gun is pitched a touch differently.
-  function shot(gun, distance = 0) {
+  function shot(gun, distance = 0, side = 0) {
     const name = gun.sound[Math.random() * gun.sound.length | 0];
     const pitch = 0.94 + (gun.id * 7 % 13) / 100 + (Math.random() - 0.5) * 0.04;
-    play(name, distance ? Math.max(0.12, 0.6 - distance * 0.013) : 0.75, 0, pitch, distance ? Math.max(1400, 9000 - distance * 220) : 0);
+    play(name, distance ? Math.max(0.12, 0.6 - distance * 0.013) : 0.75, 0, pitch, distance ? Math.max(1400, 9000 - distance * 220) : 0, side);
     if (gun.after && !distance) play(gun.after, 0.4, Math.min(0.4, 0.45 / gun.rate));
   }
 
@@ -76,7 +81,7 @@ export function createSounds() {
       if (head) play('head', 0.5, 0, 1.6);
     },
     wall: (distance) => play('wall', Math.max(0.05, 0.3 - distance * 0.01), 0, 0.9 + Math.random() * 0.3),
-    footstep: (volume) => play(`step${(step = step % 4 + 1)}`, volume, 0, 0.92 + Math.random() * 0.16),
+    footstep: (volume, side = 0) => play(`step${(step = step % 4 + 1)}`, volume, 0, 0.92 + Math.random() * 0.16, 0, side),
     click: () => play('click', 0.35),
   };
 }

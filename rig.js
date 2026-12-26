@@ -16,7 +16,7 @@ function picture(name, colour) {
   if (paints[name]) return paints[name];
   const t = pictures.load(`${DIR}${name}.webp`);
   t.flipY = false;
-  t.anisotropy = 4;
+  t.anisotropy = 8;
   if (colour) t.colorSpace = THREE.SRGBColorSpace;
   return (paints[name] = t);
 }

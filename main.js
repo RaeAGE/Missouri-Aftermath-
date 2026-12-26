@@ -10,6 +10,7 @@ import { createSounds } from './sounds.js';
 import { createMenu } from './menu.js';
 import { loading } from './materials.js';
 import { createGraphics } from './graphics.js';
+import { createThreats } from './threats.js';
 
 const canvas = document.getElementById('game');
 const scene = new THREE.Scene();
@@ -48,19 +49,27 @@ const player = createPlayer({ collide: world.collide });
 scene.add(player.group);
 
 // What the match reports back.
+const threats = createThreats(document.getElementById('threats'));
+// How far left (-1) or right (1) of the view a spot is.
+const side = (spot) => {
+  const dx = spot.x - player.group.position.x, dz = spot.z - player.group.position.z;
+  return (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / (Math.hypot(dx, dz) + 2) * 0.85;
+};
 const match = createMatch(scene, world, player, {
-  shot(from, to, gun, team, wall) {
+  shot(from, to, gun, team, wall, atYou) {
     effects.tracer(from, to, team !== match.team);
     const distance = from.distanceTo(player.group.position);
-    if (distance < 60) sounds.shot(gun, Math.max(1, distance));
+    if (distance < 60) sounds.shot(gun, Math.max(1, distance), side(from));
+    if (atYou) threats.add(atYou, 0);
     if (wall && to.distanceToSquared(camera.position) < 900) effects.impact(to, wall);
   },
-  playerHurt: () => hud.hurt(),
+  playerHurt(by, amount) { hud.hurt(); threats.add(by, amount); },
   playerDown(by) { killer = by.name; },
   kill: (by, victim, gun, head) => { if (!menu.isOpen()) hud.feed(by, victim, gun, head); },
   score: (score, { team }) => hud.score(score[team], score[team === 'blue' ? 'red' : 'blue']),
   over(team) { result = team === match.team ? 'VICTORY' : 'DEFEAT'; },
   restart(spot) {
+    threats.clear();
     player.reset(spot.x, spot.z, spot.yaw + Math.PI);
     yaw = spot.yaw;
     pitch = 0.1;
@@ -174,6 +183,7 @@ function update(dt) {
     hud.banner(match.over ? result : left > 0 ? `${killer} GOT YOU. BACK IN ${left}` : goalTime > 0 ? `FIRST TEAM TO ${GOAL}` : '');
   }
   footsteps(dt, paused);
+  threats.update(dt, player.group.position, yaw);
   hud.health(player.health);
   hud.stamina(player.getState());
   world.update(dt, player.group.position);
@@ -189,7 +199,7 @@ function footsteps(dt, paused) {
   if (enemyWalked > 2.4) {
     enemyWalked = 0;
     const loud = 0.6 - enemy.position.distanceTo(player.group.position) * 0.03;
-    if (loud > 0.04) sounds.footstep(loud);
+    if (loud > 0.04) sounds.footstep(loud, side(enemy.position));
   }
 }
 

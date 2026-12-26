@@ -6,7 +6,7 @@ const KEY = 'missouri-aftermath-restarted';
 const restarted = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch { return true; } };
 
 export function createGraphics(canvas, camera) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -37,7 +37,7 @@ export function createGraphics(canvas, camera) {
     counted++;
     if (gap > 20) slow++;
     if (counted < 120) return;
-    if (slow > 30 && sharpness > 0.55) { sharpness -= 0.12; resize(); }
+    if (slow > 30 && sharpness > 0.86) { sharpness -= 0.05; resize(); }
     counted = slow = 0;
   }
 
