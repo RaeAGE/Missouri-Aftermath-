@@ -3,10 +3,14 @@ import { createKeyMenu } from './keymenu.js';
 import { DETECTED, MODES, setQuality } from './quality.js';
 
 const KEY = 'missouri-aftermath-settings';
-const DEFAULTS = { graphics: DETECTED, look: 1, lookY: 1, ads: 0.55, deadzone: 0.15, mouse: 1, invertY: 0 };
+const RETICLES = [['circle', 'Circle'], ['broken', 'Broken Circle'], ['plus', 'Plus']];   // drawn in styles.css
+const COLOURS = [['White', '255 255 255'], ['Red', '255 45 45'], ['Cyan', '40 235 255'], ['Green', '70 255 90'], ['Pink', '255 95 205']];
+const DEFAULTS = { graphics: DETECTED, reticle: 0, colour: 0, look: 1, lookY: 1, ads: 0.55, deadzone: 0.15, mouse: 1, invertY: 0 };
 const times = (v) => `${v.toFixed(2)}×`;
 const ROWS = [
   { key: 'graphics', name: 'Graphics', min: 0, max: 2, step: 1, format: (v) => MODES[v].name },
+  { key: 'reticle', name: 'Reticle Style', min: 0, max: 2, step: 1, format: (v) => RETICLES[v][1] },
+  { key: 'colour', name: 'Reticle Color', min: 0, max: COLOURS.length - 1, step: 1, format: (v) => COLOURS[v][0] },
   { key: 'look', name: 'Controller Horizontal', min: 0.3, max: 2.5, step: 0.1, format: times },
   { key: 'lookY', name: 'Controller Vertical', min: 0.3, max: 2.5, step: 0.1, format: times },
   { key: 'ads', name: 'ADS Multiplier', min: 0.2, max: 1.2, step: 0.05, format: times },
@@ -15,7 +19,7 @@ const ROWS = [
   { key: 'invertY', name: 'Invert Y', min: 0, max: 1, step: 1, format: (v) => (v ? 'On' : 'Off') },
   ...(/Xbox|iPhone|iPad|Android/i.test(navigator.userAgent) ? [] : [{ name: 'Keyboard & Mouse Keys', keys: true }]),
   { name: 'Reset to Defaults' },
-  { name: 'Change Color / Gun', leave: true },
+  { name: 'Change Team / Gun', leave: true },
 ];
 const REPEAT_DELAY = 0.4, REPEAT = 0.1;
 
@@ -39,7 +43,11 @@ export function createSettings(root, onChange, onLeave) {
   const rows = ROWS.map((row) => {
     const el = add(root, 'settings-row');
     add(el, 'settings-name', row.name);
-    return { el, value: add(el, 'settings-value') };
+    const side = add(el, 'settings-value');
+    if (row.key === 'reticle' || row.key === 'colour') side.innerHTML = '<span class="sample"><i></i></span>';
+    const value = document.createElement('span');
+    side.appendChild(value);
+    return { el, value };
   });
   add(root, 'settings-help', 'D-Pad select / adjust · A reset · B or Menu close (keys: arrows, Enter, P) · Graphics changes when you close this');
 
@@ -56,7 +64,13 @@ export function createSettings(root, onChange, onLeave) {
   function changed() {
     try { localStorage.setItem(KEY, JSON.stringify(values)); } catch { /* not saved */ }
     onChange(values);
+    dress();
     render();
+  }
+
+  function dress() {
+    RETICLES.forEach(([id], i) => document.body.classList.toggle(`reticle-${id}`, i === values.reticle));
+    document.body.style.setProperty('--reticle', COLOURS[values.colour][1]);
   }
 
   // A new graphics mode is only applied here, so flicking through them costs nothing.
@@ -104,6 +118,7 @@ export function createSettings(root, onChange, onLeave) {
   }
 
   onChange(values);
+  dress();
   render();
   return { values, update };
 }

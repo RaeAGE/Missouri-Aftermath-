@@ -62,13 +62,12 @@ export function createHud({ onReload } = {}) {
     }
   }
 
-  // The ring shows where the next shot can land: `radius` in pixels.
+  // The marks show where the next shot can land: `radius` in pixels. They never close up over the dot.
   function spread(radius) {
-    const whole = Math.round(radius);
+    const whole = Math.max(8, Math.round(radius));
     if (whole === shownSpread) return;
     shownSpread = whole;
     ringEl.style.width = ringEl.style.height = `${whole * 2}px`;
-    ringEl.classList.toggle('tight', whole < 5);
   }
 
   function gunName(name) { gunEl.textContent = name; }
