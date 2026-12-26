@@ -51,12 +51,14 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
     rows.push(el);
     return el;
   };
+  const modeRow = row('modes');
+  const modes = MODES.map(([id, label]) => button(modeRow, '', label, () => { row0(0); choose(pick.team, pick.gun, id); }));
   const teamRow = row('teams');
-  const teams = TEAMS.map(([id, label]) => button(teamRow, `team-${id}`, label, () => { row0(0); choose(id, pick.gun); }));
+  const teams = TEAMS.map(([id, label]) => button(teamRow, `team-${id}`, label, () => { row0(1); choose(id, pick.gun); }));
   const kindRow = row('kinds');
-  const kinds = ORDER.map((kind) => button(kindRow, '', KINDS[kind].label, () => { row0(1); choose(pick.team, firstOf(kind)); }));
+  const kinds = ORDER.map((kind) => button(kindRow, '', KINDS[kind].label, () => { row0(2); choose(pick.team, firstOf(kind)); }));
   const gunRow = row('guns');
-  const cards = GUNS.map((gun) => button(gunRow, '', gun.name, () => { row0(2); choose(pick.team, gun); }));
+  const cards = GUNS.map((gun) => button(gunRow, '', gun.name, () => { row0(3); choose(pick.team, gun); }));
 
   const panel = add(root, 'div', 'menu-stats');
   const lines = STATS.map(([name]) => {
@@ -71,8 +73,6 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
     <p><span>0 m</span><span>20 m</span><span>40 m</span><span>60 m</span></p>`;
   const area = chart.querySelector('.area'), curve = chart.querySelector('.line'), shots = chart.querySelector('small');
 
-  const modeRow = row('modes');
-  const modes = MODES.map(([id, label]) => button(modeRow, '', label, () => { row0(3); choose(pick.team, pick.gun, id); }));
   const startRow = row('start');
   button(startRow, '', 'START', () => start());
   add(root, 'div', 'menu-help', 'D-Pad or left stick: choose · LB / RB: gun type · X: test fire · A: start  (keys: arrows, Q / E, R, Enter)');
@@ -155,12 +155,13 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
       selected = (selected + (step === 1 ? rows.length - 1 : 1)) % rows.length;
       onMove?.();
       render();
+      rows[selected].scrollIntoView({ block: 'nearest' });
     } else if (step) {
       const by = step === 4 ? 1 : -1;
-      if (selected === 0) choose(pick.team === 'blue' ? 'red' : 'blue', pick.gun);
-      else if (selected === 1) nextKind(by);
-      else if (selected === 2) choose(pick.team, cycle(siblings(), pick.gun, by));
-      else if (selected === 3) choose(pick.team, pick.gun, pick.mode === 'bomb' ? 'tdm' : 'bomb');
+      if (selected === 0) choose(pick.team, pick.gun, pick.mode === 'bomb' ? 'tdm' : 'bomb');
+      else if (selected === 1) choose(pick.team === 'blue' ? 'red' : 'blue', pick.gun);
+      else if (selected === 2) nextKind(by);
+      else if (selected === 3) choose(pick.team, cycle(siblings(), pick.gun, by));
     }
     const side = input.LB || input.RB;
     if (side && !sideHeld) nextKind(input.RB ? 1 : -1);

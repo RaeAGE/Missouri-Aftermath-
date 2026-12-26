@@ -178,6 +178,8 @@ kbd { font: inherit; font-weight: 700; }
 .menu-chart .area { fill: var(--team); opacity: 0.22; }
 .menu-chart .line { fill: none; stroke: var(--team); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .menu-chart p { display: flex; justify-content: space-between; opacity: 0.6; }
+#menu .menu-modes button { flex: 1; padding: 11px; font-size: 15px; font-weight: 700; letter-spacing: 0.08em; }
+.menu-start { position: sticky; bottom: calc(-1 * clamp(12px, 3.4vh, 34px)); background: rgba(10, 16, 28, 0.96); }   /* always in reach on a short screen */
 #menu .menu-start button { flex: 1; padding: 12px; font-size: 18px; font-weight: 700; letter-spacing: 0.3em; background: var(--team); color: #0a101c; }
 #menu .menu-start.selected button { outline: 3px solid #fff; }
 .menu-help { font-size: 12px; opacity: 0.65; }
