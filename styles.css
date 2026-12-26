@@ -52,6 +52,9 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
 #ammo.low #ammo-mag { color: #ff4655; }
 #ammo-status, #ammo-bar { visibility: hidden; }
 #ammo-status { font-size: 12px; letter-spacing: 0.2em; }
+#ammo.last #ammo-reserve { color: #ffb21a; opacity: 1; }
+#ammo.dry #ammo-reserve, #ammo.dry #ammo-status { visibility: visible; color: #ff4655; }
+.mark.supply svg { background: #d8d2b4; }
 #ammo-bar { height: 3px; margin-top: 4px; background: #ff4655; transform-origin: left; }
 #ammo.reloading #ammo-status, #ammo.reloading #ammo-bar { visibility: visible; }
 #ammo.reloading #ammo-bar { animation: reload var(--reload, 1.4s) linear forwards; }

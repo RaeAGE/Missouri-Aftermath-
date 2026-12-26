@@ -2,7 +2,7 @@
 import { DECK, HALF_Z, HALL, LANES, MAP, RAMP, RAMP_OPEN, X0, X1 } from './bounds.js';
 import { NO_COVER, PROPS, RETURN, SIZE, SOLIDS, START } from './town.js';
 
-export { BACKDROP, DROPS, LOOK, PROPS, SITES, SOLIDS, WALLS } from './town.js';
+export { BACKDROP, DROPS, LOOK, PROPS, SITES, SOLIDS, SUPPLY, WALLS } from './town.js';
 export { DECK, HALF_Z, HALL, LANES, MAP, RAMP, RAMP_OPEN, X0, X1 };
 
 // Ramps, as steps for bullets and shoulders; feet use rampHeight(). The high end is open below, so

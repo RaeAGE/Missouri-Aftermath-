@@ -161,7 +161,7 @@ export function createBot(scene, world, mates, side, look = 0) {
 
   // `foe` is a fighter from match.js: { position, crouch, health }.
   function update(dt, foe, onShot, detail = true, near = true) {
-    const player = foe.position, { crouch } = foe;
+    const player = foe.seen ?? foe.position, { crouch } = foe;
     if (foe !== target) {
       target = foe;
       tracking = false;

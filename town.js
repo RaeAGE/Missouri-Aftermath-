@@ -6,14 +6,19 @@ import { buildRuins } from './ruins.js';
 
 // Footprint of each model in assets/town/kit.glb: width (x), height, depth (z).
 export const SIZE = {
-  tank: [3.6, 2.35, 7.1], truck: [2.6, 2.9, 6.8], jeep: [1.9, 1.9, 4], wreck: [1.9, 1.7, 4], covered: [1.75, 1.35, 4.3],
+  supply: [0.98, 0.6, 1.2], tank: [3.6, 2.35, 7.1], truck: [2.6, 2.9, 6.8], jeep: [1.9, 1.9, 4], wreck: [1.9, 1.7, 4], covered: [1.75, 1.35, 4.3],
   boxBlue: [2.75, 2.87, 6.15], boxRed: [2.75, 2.87, 6.15], boxArmy: [2.75, 2.87, 6.15], hesco: [1.42, 1.45, 6.2], hesco2: [1.42, 2.85, 6.2],
   cratesA: [1.2, 0.93, 2.55], cratesB: [1.1, 1, 2.6], crate1: [0.7, 0.8, 1.3], sacks: [1.4, 0.82, 1.2], drum: [0.6, 0.93, 0.6], drumRed: [0.56, 0.88, 0.56], drums: [1.15, 0.93, 1.1],
   jersey: [3.4, 0.9, 0.6], blast: [3.35, 1.17, 0.5], bags: [2.95, 1.03, 0.7], bagsLow: [2.4, 0.7, 0.7], nest: [3.6, 1.03, 2.8], hedgehog: [1, 1.1, 1],
   fuel: [2.15, 2.12, 5.6], gen: [0.9, 0.95, 1.3], comp: [0.6, 1.1, 1.6], utility: [0.92, 1.12, 0.43], lamps: [0.4, 2.2, 0.4], tyres: [1.35, 0.75, 1.3], bin: [0.6, 0.91, 0.55],
   aircon: [0.8, 0.93, 0.37], heap: [2.9, 1, 2.4], heapLow: [1.3, 0.3, 1.2], heapBig: [4.4, 1.6, 3.2], pole: [0.3, 8, 0.3], silo: [6, 17, 6], tower1: [12, 27, 10], tower2: [11, 27, 11], tower3: [13, 27, 12],
 };
-const layout = createLayout(SIZE, (model, blue) => (model !== 'box' ? model : blue ? 'boxBlue' : 'boxRed'));
+// Hoods, trunks and flatbeds are lower than the rest: [from z, to z, height, width].
+const PARTS = {
+  covered: [[-2.15, -1.6, 0.93], [-1.6, 1.05, 1.35], [1.05, 2.15, 0.93]], truck: [[-3.4, 1.7, 2.9], [1.7, 2.6, 2.6, 2.2], [2.6, 3.4, 1.37, 2.2]],
+  jeep: [[-2, 1, 1.9], [1, 2, 1.22]], wreck: [[-2, 1, 1.7], [1, 2, 1.1]], fuel: [[-2.8, -0.7, 2.12], [-0.7, 0.7, 0.65], [0.7, 2.8, 2.12]],
+};
+const layout = createLayout(SIZE, (model, blue) => (model !== 'box' ? model : blue ? 'boxBlue' : 'boxRed'), PARTS);
 const { PROPS, WALLS, SOLIDS, solid, put, pair, wall, walls } = layout;
 export { PROPS, WALLS, SOLIDS };
 const own = { team: 'own' }, across = { turn: 1 };
@@ -37,7 +42,7 @@ pair('truck', -37.2, 46.8, { turn: 1, tilt: 0.05 }); pair('heap', -44, 46.4); pa
 
 // ---- Main street (west): long range, a knocked-out line of cars and a tank in the middle.
 put('tank', -19.2, 0, { tilt: 0.1 });
-pair('bags', -22.4, 8.4, { tilt: 0.12 }); pair('cratesA', -14.2, 11.4); pair('crate1', -14.2, 11.4, { y: 0.93, tilt: 0.3 });
+pair('bags', -21.2, 7.4, { tilt: 0.12 }); pair('cratesA', -14.2, 11.4); pair('crate1', -14.2, 11.4, { y: 0.93, tilt: 0.3 });
 pair('covered', -20.6, 15.6, { tilt: 0.35 }); pair('drums', -17.2, 14.4); pair('heap', -14.6, 20.6, { tilt: 0.7 });
 pair('hedgehog', -19.4, 20.8, { tilt: 0.3 }); pair('hedgehog', -17.4, 23.9, { tilt: 1.1 }); pair('jersey', -20.8, 26, { tilt: 0.1 });
 pair('wreck', -16.2, 30.4, { turn: 1, tilt: 0.25 }); pair('hesco2', -21.8, 34.4); pair('boxArmy', -15.4, 38.4); pair('cratesB', -21.6, 42.4, { tilt: 0.08 });
@@ -109,13 +114,19 @@ pair('bags', -2.8, 51, { tilt: 0.08, ...site }); pair('cratesA', 8.8, 51.6, { ti
 
 buildRuins(layout);
 
+// ---- Ammo points: each base, the street twice, the far west, the factory and the supply yard.
+export const SUPPLY = [[-13.4, 58.8, 1], [-12.75, 30.95, 2], [-12.75, 15.6, 2], [-45.2, 11, 0], [28.8, 10.4, 2], [0.4, 34.75, 3]].flatMap(([x, z, turn]) => {
+  pair('supply', x, z, { turn });
+  return [{ x, z }, { x, z: -z }];
+});
+
 // A ring of sandbags you can stand inside, open at the back.
 function nest(x, z) {
   for (const s of [1, -1]) {
     put('nest', x, s * z, { ghost: true, tilt: s > 0 ? 2.37 : 5.51 });
     const flip = s > 0 ? 1 : -1;
-    solid(x, 0, s * z - flip * 1.5, 2.6, 1.03, 0.5);
-    solid(x + flip * 0 + 1.45, 0, s * z - flip * 0.4, 0.5, 1.03, 1.8); solid(x - 1.45, 0, s * z - flip * 0.4, 0.5, 1.03, 1.8);
+    solid(x, 0, s * z - flip * 1.5, 2.6, 1.03, 0.5, true);
+    solid(x + 1.45, 0, s * z - flip * 0.4, 0.5, 1.03, 1.8, true); solid(x - 1.45, 0, s * z - flip * 0.4, 0.5, 1.03, 1.8, true);
   }
 }
 
@@ -123,7 +134,7 @@ export const START = [[-5, 55.6], [-8.6, 52.4], [10.4, 54.6], [12.6, 51.6], [15.
 export const RETURN = [...START, [-20, 54], [-24, 51.6], [-34, 55], [-42, 54.6], [20, 51], [27.6, 47.6], [-26, 57],
   [-44.6, 43.4], [-32.4, 49.6], [-32.2, 36.4], [-23, 40], [-18, 41.6], [-8, 38], [-1, 37], [6, 43.4], [11, 43], [27.8, 36], [16, 34.4], [22.8, 38],
   [-43.8, 25.4], [-32.4, 27.4], [27.6, 27], [6, 28], [-15, 34.4]];
-export const NO_COVER = ['lamps', 'pole', 'hedgehog', 'nest', 'gen', 'comp', 'heapLow', 'bin'];
+export const NO_COVER = ['supply', 'lamps', 'pole', 'hedgehog', 'nest', 'gen', 'comp', 'heapLow', 'bin'];
 
 // Where the helicopter may drop the bomb: open ground in the middle third, clear of every roof.
 export const DROPS = [[-15.6, 3.4], [-15, -8], [-17.6, 11.4], [-22.6, -4.6], [-5.4, 12.4], [0, -12.6], [3.4, 11.4], [8, -7.4], [2, 6.2], [-6, -11.6], [-33.6, 6.4], [-32.8, -13.4], [-40, 3.4], [-15.4, 17.4], [-3.6, -18.4], [7.6, 17.4]];
@@ -136,7 +147,7 @@ export const BACKDROP = [
 ].map(([model, x, z, yaw, y = 0]) => ({ model, x, y, z, yaw, team: '', far: true }));
 
 export const LOOK = {
-  kit: './assets/town/kit.glb.gz', light: 'light', sun: 'sun', sky: './assets/town/sky.jpg', hdr: './assets/town/sky.hdr',
+  kit: './assets/town/kit.glb.gz', supply: './assets/town/supply.glb', light: 'light', sun: 'sun', sky: './assets/town/sky.jpg', hdr: './assets/town/sky.hdr',
   boxes: { boxBlue: [2.75, 2.85, 6.1], boxRed: [2.75, 2.85, 6.1], boxArmy: [2.75, 2.85, 6.1], hesco2: [1.42, 2.85, 6.2] }, noShadow: ['pole'],
   fog: [0xb5aca0, 0.0062], sunlight: [0xffd9a8, 3.9], bright: 0.85, backdrop: 0.8,
 };

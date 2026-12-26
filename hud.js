@@ -5,9 +5,9 @@ const $ = (id) => document.getElementById(id);
 export function createHud({ onReload } = {}) {
   const healthEl = $('health'), healthBar = $('health-bar'), healthText = $('health-text');
   const hurtEl = $('hurt'), markerEl = $('marker');
-  const ammoEl = $('ammo'), magEl = $('ammo-mag'), reserveEl = $('ammo-reserve');
+  const ammoEl = $('ammo'), magEl = $('ammo-mag'), reserveEl = $('ammo-reserve'), statusEl = $('ammo-status');
   const youEl = $('score-you'), botEl = $('score-bot'), bannerEl = $('banner');
-  let shownHp = -1, shownRegen = false, shownMag = -1, shownReload = false, shownStamina = -1, shownWinded = false;
+  let shownHp = -1, shownRegen = false, shownMag = -1, shownReserve = -1, shownReload = false, shownStamina = -1, shownWinded = false;
   const ringEl = $('spread'), gunEl = $('ammo-gun');
   let shownSpread = -1;
   const staminaEl = $('stamina'), staminaBar = $('stamina-bar');
@@ -46,11 +46,15 @@ export function createHud({ onReload } = {}) {
   }
 
   function ammo({ mag, size, reserve, reloading, seconds }) {
-    if (mag !== shownMag) {
+    if (mag !== shownMag || reserve !== shownReserve) {
       shownMag = mag;
+      shownReserve = reserve;
       magEl.textContent = mag;
       reserveEl.textContent = `/ ${reserve}`;
       ammoEl.classList.toggle('low', mag <= size * 0.2);
+      ammoEl.classList.toggle('last', reserve <= size);
+      ammoEl.classList.toggle('dry', !mag && !reserve);
+      statusEl.textContent = !mag && !reserve ? 'OUT OF AMMO' : 'RELOADING';
     }
     if (reloading !== shownReload) {
       shownReload = reloading;

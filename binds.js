@@ -3,7 +3,7 @@ const KEY = 'missouri-aftermath-keys';
 export const ACTIONS = [
   ['forward', 'Move Forward', 'KeyW'], ['back', 'Move Back', 'KeyS'], ['left', 'Move Left', 'KeyA'], ['right', 'Move Right', 'KeyD'],
   ['sprint', 'Sprint', 'Shift'], ['jump', 'Jump', 'Space'], ['crouch', 'Crouch / Slide', 'KeyC'],
-  ['fire', 'Fire', 'Mouse0'], ['aim', 'Aim', 'Mouse2'], ['reload', 'Reload / Plant / Defuse', 'KeyR'],
+  ['fire', 'Fire', 'Mouse0'], ['aim', 'Aim', 'Mouse2'], ['reload', 'Reload / Plant / Defuse', 'KeyR'], ['swap', 'Swap Shoulder', 'KeyV'],
   ['menu', 'Settings', 'KeyP'], ['debug', 'FPS Readout', 'Backquote'],
 ];
 const LABELS = {
@@ -19,6 +19,9 @@ export const binds = defaults();   // action → code
 try {
   const saved = JSON.parse(localStorage.getItem(KEY)) || {};
   for (const [id] of ACTIONS) if (typeof saved[id] === 'string') binds[id] = saved[id];
+  // An action added since the keys were saved must not land on one already in use.
+  const used = (code, id) => ACTIONS.some(([other]) => other !== id && binds[other] === code);
+  for (const [id] of ACTIONS) if (!saved[id] && used(binds[id], id)) binds[id] = ['KeyV', 'KeyX', 'KeyZ', 'KeyT', 'KeyB', 'KeyG', 'KeyH', 'KeyF', 'KeyQ', 'KeyE', 'KeyN', 'KeyM'].find((code) => !used(code, id)) ?? binds[id];
 } catch { /* storage blocked or corrupt: keep defaults */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(binds)); } catch { /* not saved */ } };
 

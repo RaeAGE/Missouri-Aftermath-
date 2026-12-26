@@ -15,7 +15,7 @@ export function createNav(world) {
     dir.set((bx - ax) / length, 0, (bz - az) / length);
     for (let i = -1; i <= 1; i++) {
       origin.set(ax - dir.z * 0.38 * i, floor + 0.5, az + dir.x * 0.38 * i);
-      if (world.raycast(origin, dir, length, normal) < length) return false;
+      if (world.raycast(origin, dir, length, normal, true) < length) return false;
     }
     return true;
   }

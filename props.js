@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HALF_Z, LOOK, WALLS, X0, X1 } from './arena.js';
 import { loading, material } from './materials.js';
+import { createShapes } from './shapes.js';
 import { quality } from './quality.js';
 
 // Plain boxes stand in for these in the shadow map.
@@ -13,6 +14,7 @@ const UP = new THREE.Vector3(0, 1, 0), TALL = 2.4, WIDE = 2.4;
 // `list` holds { model, x, y, z, yaw, team, far? }; `far` ones cast no shadow.
 export function createProps(root, list) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), size = new THREE.Vector3(1, 1, 1), box = new THREE.Box3();
+  const shapes = createShapes();
   const variants = [], casters = [], frustum = new THREE.Frustum(), sphere = new THREE.Sphere(), tilt = new THREE.Euler();
 
   // Boxes nothing can be seen through, a little smaller than what they stand for.
@@ -47,9 +49,11 @@ export function createProps(root, list) {
     return false;
   }
 
+  const extra = new GLTFLoader(loading).loadAsync(LOOK.supply);
   const ready = new THREE.FileLoader(loading).setResponseType('blob').loadAsync(LOOK.kit)
     .then((file) => new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
-    .then((data) => new GLTFLoader(loading).parseAsync(data, '')).then(({ scene }) => {
+    .then((data) => new GLTFLoader(loading).parseAsync(data, '')).then(async ({ scene }) => {
+    scene.add(...(await extra).scene.children);
     const parts = (name) => { const out = []; scene.getObjectByName(name).traverse((o) => { if (o.isMesh) out.push(o); }); return out; };
     const place = (o) => m.compose(p.set(o.x, o.y, o.z), q.setFromAxisAngle(UP, o.yaw), size.set(1, 1, 1));
     const kinds = new Map(), shades = new Map();
@@ -66,6 +70,8 @@ export function createProps(root, list) {
       const model = key;
       box.makeEmpty();
       for (const { geometry } of parts(model)) { geometry.computeBoundingBox(); box.union(geometry.boundingBox); }
+      const near = items.filter((o) => !o.far);
+      if (near.length) shapes.add(parts(`${model}_lod1`).map((o) => o.geometry), near);
       const { min, max } = box, corners = [];
       for (let k = 0; k < 8; k++) corners.push(new THREE.Vector3(k & 1 ? max.x : min.x, k & 2 ? max.y : min.y, k & 4 ? max.z : min.z));
       const levels = ['', '_lod1', '_lod2'].map((level) => parts(model + level).map(({ geometry, material: { name } }) => {
@@ -149,5 +155,5 @@ export function createProps(root, list) {
     for (let k = 0; k < 8; k++) { body.corners[k * 3] = at.x + (k & 1 ? 1.1 : -1.1); body.corners[k * 3 + 1] = at.y + (k & 2 ? 2.1 : 0); body.corners[k * 3 + 2] = at.z + (k & 4 ? 1.1 : -1.1); }
     return hidden(body, eye);
   }
-  return { ready, casters, cull, burn, outOfSight };
+  return { ready, casters, cull, burn, outOfSight, raycast: shapes.raycast };
 }

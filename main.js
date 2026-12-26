@@ -12,6 +12,8 @@ import { createSounds } from './sounds.js';
 import { createMenu } from './menu.js';
 import { loading } from './materials.js';
 import { createGraphics } from './graphics.js';
+import { createPeek } from './peek.js';
+import { createSupply } from './supply.js';
 import { createThreats } from './threats.js';
 
 const canvas = document.getElementById('game');
@@ -32,7 +34,7 @@ const settings = createSettings(document.getElementById('settings'), (v) => cont
 // What the game sees while the menu is open: nothing held.
 const idle = {
   mode: 'gamepad', moveX: 0, moveY: 0, lookX: 0, lookY: 0, lookDX: 0, lookDY: 0, LT: 0, RT: 0,
-  B: false, L3: false, jumpPressed: false, slideTap: false, reloadPressed: false,
+  B: false, L3: false, jumpPressed: false, slideTap: false, reloadPressed: false, swapPressed: false,
 };
 let yaw = 0, pitch = 0.1, aim = 0, shake = 0, clock = 0;
 const RANGE = 120;
@@ -79,6 +81,8 @@ const match = createMatch(scene, world, player, {
 });
 let killer = '', result = '', notice = '', noticeTime = 0;
 const say = (text, seconds) => { notice = text; noticeTime = seconds; };
+const peek = createPeek(world);
+match.you.seen = peek.seen;
 const bombHud = createBombHud(document.getElementById('bomb'));
 const bomb = match.bomb = createBomb(scene, world, match, {
   say,
@@ -92,6 +96,7 @@ const bomb = match.bomb = createBomb(scene, world, match, {
   win(team) { match.win(team); if (!match.over) say(team === match.team ? 'THEIR BASE IS GONE' : 'THEY BLEW UP YOUR BASE', 5); },
 });
 let rumble = 0;
+const supply = createSupply(bombHud, () => { sounds.place('magin', 1.4, 0, 0); sounds.place('rack', 1, 0, 0); });
 
 const menu = createMenu(document.getElementById('menu'), {
   onMove: sounds.click,
@@ -110,12 +115,17 @@ const menu = createMenu(document.getElementById('menu'), {
     try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* needs a click first */ }
   },
 });
-let busy = false, testFire = false, walked = 0, enemyWalked = 0;
+let busy = false, pulled = false, testFire = false, walked = 0, enemyWalked = 0;
 menu.show();
+
+// Room for the camera along rayDir: clear of the models as they look and of the boxes around them.
+const open = (from, max) => world.raycast(from, rayDir, world.raycast(from, rayDir, max, normal), normal, true);
 
 // Behind the main screen: the soldier takes aim, seen from the front right.
 function showroom(dt) {
   idle.LT = 1;
+  player.getState().left = false;
+  player.resupply();
   idle.RT = testFire && !player.ammo.reloading ? 1 : 0;
   player.update(dt, idle, yaw, 0);
   if (player.hasFired()) { sounds.shot(menu.pick.gun); testFire = false; }
@@ -159,11 +169,14 @@ function update(dt) {
   look.set(forward.x * Math.cos(pitch), -Math.sin(pitch), forward.z * Math.cos(pitch));
   head.copy(player.group.position);
   head.y += 1.7 - player.getState().crouchAmount * 0.4 - player.getState().slideAmount * 0.55;
+  peek.update(dt, player, forward, right, game.LT > 0.5 && !player.ammo.reloading);
   // Walls pull the camera in: first the shoulder offset, then the distance behind.
-  const shoulder = 0.8 - aim * 0.15;
-  pivot.copy(head).addScaledVector(right, Math.max(0, world.raycast(head, right, shoulder + 0.2, normal) - 0.2));
+  // It changes sides with the gun.
+  const across = (0.8 - aim * 0.15) * (1 - 2 * player.getState().shoulder), out = Math.abs(across);
+  rayDir.copy(right).multiplyScalar(across < 0 ? -1 : 1);
+  pivot.copy(head).addScaledVector(rayDir, Math.max(0, open(head, out + 0.2) - 0.2));
   rayDir.copy(look).negate();
-  const back = Math.max(0.3, world.raycast(pivot, rayDir, 4.45 - aim * 2.2, normal) - 0.25);
+  const back = Math.max(0.3, open(pivot, 4.45 - aim * 2.2) - 0.25);
   camera.position.copy(pivot).addScaledVector(rayDir, back);
   camera.position.y = Math.max(0.3, camera.position.y);
   aimPoint.copy(pivot).addScaledVector(look, 12);
@@ -181,6 +194,10 @@ function update(dt) {
   const cone = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(gun.hip, gun.ads, Math.min(1, aim * 1.04)));
   hud.spread(Math.tan(cone) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * canvas.clientHeight / 2);
   if (player.hasFired()) shoot(gun, cone);
+  // Nothing left to fire: a dry click for each pull.
+  const pull = game.RT > 0.4;
+  if (pull && !pulled && !player.ammo.mag && !player.ammo.reserve) sounds.click();
+  pulled = pull;
 
   // Small, fast-decaying camera shake, applied after aiming so it never moves the shot.
   rumble -= dt;
@@ -200,6 +217,7 @@ function update(dt) {
     hud.banner(match.over ? `${result}. MAIN MENU IN ${Math.ceil(match.wait)}` : left > 0 ? `${killer} GOT YOU. BACK IN ${left}` : noticeTime > 0 ? notice : '');
   }
   bombHud.update(bomb, match, camera, canvas.clientWidth, canvas.clientHeight, input.mode === 'gamepad');
+  supply.update(paused ? 0 : dt, player, camera, canvas.clientWidth, canvas.clientHeight, !busy && !match.over);
   const { heli } = bomb, reach = heli.flying() && !paused ? heli.group.position.distanceTo(camera.position) : 999;
   sounds.fly(Math.max(0, 0.85 / (1 + (reach / 30) ** 2) - 0.02), side(heli.group.position));
   footsteps(dt, paused);

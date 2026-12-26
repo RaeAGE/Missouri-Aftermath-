@@ -1,4 +1,4 @@
-// What you need to know about the bomb: a marker on it and on the base that matters, the timer, the prompt and progress.
+// Markers over things in the world, and what you need to know about the bomb: a marker on it and on the base that matters, the timer, the prompt and progress.
 import * as THREE from 'three';
 import { SITES } from './arena.js';
 import { binds, labelOf } from './binds.js';
@@ -64,5 +64,5 @@ export function createBombHud(root) {
       bar.style.transform = `scaleX(${working || enemyWork ? bomb.progress.toFixed(3) : 0})`;
     }
   }
-  return { update };
+  return { update, add, show, pin };
 }

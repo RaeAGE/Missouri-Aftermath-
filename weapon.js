@@ -6,15 +6,15 @@ import { createFlash } from './flash.js';
 import { lit } from './materials.js';
 import { movers } from './shadows.js';
 
-const STIFF = 420, DAMP = 30, RESERVE = 120;   // the reserve never runs out
+const STIFF = 420, DAMP = 30;
 export const HELD = 1.45;                      // scale the soldier gives `root`
 const shapes = new Map();
 const loaded = new GLTFLoader().loadAsync('./assets/guns.glb').then(({ scene }) => {
   scene.traverse((o) => { if (o.isMesh) { shapes.set(o.name, o); [o.material].flat().forEach((m) => lit(m)); } });
 });
 
-// `lamp`: whether its muzzle flash lights the scene (only the player's does).
-export function createWeapon(lamp = true) {
+// `mine`: the player's, whose muzzle flash lights the scene and whose spare ammo runs out.
+export function createWeapon(mine = true) {
   // `root` is aimed by the soldier; `body` moves inside it for recoil and sway. +Z is forward.
   const root = new THREE.Group(), body = new THREE.Group(), muzzle = new THREE.Object3D();
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
@@ -23,10 +23,10 @@ export function createWeapon(lamp = true) {
   mesh.visible = false;
   root.add(body);
   body.add(mesh, muzzle);
-  const flash = createFlash(muzzle, lamp);
+  const flash = createFlash(muzzle, mine);
   const hold = { y: 0, z: 0, short: false };   // where the left hand goes, in root space
-  const ammo = { mag: 0, size: 0, reserve: RESERVE, reloading: false, progress: 0, seconds: 1 };
-  const weapon = { root, muzzle, ammo, hold, gun: null, setGun, refill, update };
+  const ammo = { mag: 0, size: 0, reserve: 0, full: 0, reloading: false, progress: 0, seconds: 1 };
+  const weapon = { root, muzzle, ammo, hold, gun: null, setGun, refill, resupply, update };
 
   let cooldown = 0, back = 0, backVel = 0, rise = 0, riseVel = 0, reloadTime = 0;
 
@@ -49,12 +49,17 @@ export function createWeapon(lamp = true) {
     hold.z = gun.hold[1] * scale;
     hold.short = !!gun.short;
     ammo.size = gun.mag;
+    ammo.full = gun.spare;
     ammo.seconds = gun.reload;
     refill();
     show();
   }
 
+  // Spare ammo back to full. An empty gun is loaded at the next pull of the trigger.
+  function resupply() { ammo.reserve = ammo.full; }
+
   function refill() {
+    resupply();
     ammo.mag = ammo.size;
     ammo.reloading = false;
     cooldown = 0;
@@ -68,9 +73,11 @@ export function createWeapon(lamp = true) {
       reloadTime += dt;
       if (reloadTime >= gun.reload) {
         ammo.reloading = false;
-        ammo.mag = ammo.size;
+        const load = mine ? Math.min(ammo.size - ammo.mag, ammo.reserve) : ammo.size - ammo.mag;
+        ammo.mag += load;
+        if (mine) ammo.reserve -= load;
       }
-    } else if ((reload && ammo.mag < ammo.size) || (trigger && ammo.mag === 0 && cooldown <= 0)) {
+    } else if (ammo.reserve > 0 && ((reload && ammo.mag < ammo.size) || (trigger && ammo.mag === 0 && cooldown <= 0))) {
       ammo.reloading = true;
       reloadTime = 0;
     }

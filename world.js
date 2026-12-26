@@ -72,37 +72,47 @@ export function createWorld(scene, renderer) {
     for (let i = 0; i < SOLIDS.length; i++) {
       const b = SOLIDS[i];
       if (b[1] > pos.y + 1.85) continue;   // overhead: walk under it
-      const left = pos.x - (b[0] - RADIUS), right = b[3] + RADIUS - pos.x;
-      const near = pos.z - (b[2] - RADIUS), far = b[5] + RADIUS - pos.z;
+      // Something standing at an angle is dealt with in its own frame.
+      const { spin } = b, box = spin ? spin.box : b, dx = spin ? pos.x - spin.x : 0, dz = spin ? pos.z - spin.z : 0;
+      const x = spin ? dx * spin.c - dz * spin.s : pos.x, z = spin ? dx * spin.s + dz * spin.c : pos.z;
+      const left = x - (box[0] - RADIUS), right = box[3] + RADIUS - x;
+      const near = z - (box[2] - RADIUS), far = box[5] + RADIUS - z;
       if (left <= 0 || right <= 0 || near <= 0 || far <= 0) continue;
       if (b.step) { if (pos.y > b[4] - 0.75) continue; } else if (pos.y >= b[4] - 0.35) { ground = Math.max(ground, b[4]); continue; }
       const ox = Math.min(left, right), oz = Math.min(near, far);
-      if (ox < oz) pos.x += left < right ? -ox : ox;
-      else pos.z += near < far ? -oz : oz;
+      const px = ox < oz ? (left < right ? -ox : ox) : 0, pz = ox < oz ? 0 : near < far ? -oz : oz;
+      pos.x += spin ? px * spin.c + pz * spin.s : px;
+      pos.z += spin ? pz * spin.c - px * spin.s : pz;
     }
     return ground;
   }
 
-  // Distance along a unit `dir` to the first solid or the floor; the surface normal goes into `normal`.
-  function raycast(o, d, max, normal) {
+  // Distance along a unit `dir` to the first thing in the way or the floor; the surface normal goes into `normal`.
+  // Bullets and eyes meet the models as they look. `body`: what stops a person instead, whose models are plain boxes.
+  const STILL = SOLIDS.filter((b) => !b.prop && !b.bars);
+  function raycast(o, d, max, normal, body = false) {
     let best = max;
     if (d.y < 0 && -o.y / d.y < best) { best = Math.max(0, -o.y / d.y); normal.set(0, 1, 0); }
-    for (let i = 0; i < SOLIDS.length; i++) {
-      const b = SOLIDS[i];
-      if (b.bars) continue;   // a handrail: bullets and sight pass
+    const list = body ? SOLIDS : STILL;   // handrails are only for bodies
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      const { spin } = b, box = spin ? spin.box : b, rx = spin ? o.x - spin.x : 0, rz = spin ? o.z - spin.z : 0;
+      const ox = spin ? rx * spin.c - rz * spin.s : o.x, oz = spin ? rx * spin.s + rz * spin.c : o.z;
+      const dx = spin ? d.x * spin.c - d.z * spin.s : d.x, dz = spin ? d.x * spin.s + d.z * spin.c : d.z;
       let near = -Infinity, far = Infinity, axis = 0;
       for (let a = 0; a < 3; a++) {
-        const from = a === 0 ? o.x : a === 1 ? o.y : o.z, step = a === 0 ? d.x : a === 1 ? d.y : d.z;
-        if (Math.abs(step) < 1e-8) { if (from < b[a] || from > b[a + 3]) { far = -Infinity; break; } continue; }
-        const t1 = (b[a] - from) / step, t2 = (b[a + 3] - from) / step;
+        const from = a === 0 ? ox : a === 1 ? o.y : oz, step = a === 0 ? dx : a === 1 ? d.y : dz;
+        if (Math.abs(step) < 1e-8) { if (from < box[a] || from > box[a + 3]) { far = -Infinity; break; } continue; }
+        const t1 = (box[a] - from) / step, t2 = (box[a + 3] - from) / step;
         if (Math.min(t1, t2) > near) { near = Math.min(t1, t2); axis = a; }
         far = Math.min(far, Math.max(t1, t2));
       }
       if (near < 0 || near > far || near >= best) continue;
       best = near;
-      normal.set(axis === 0 ? -Math.sign(d.x) : 0, axis === 1 ? -Math.sign(d.y) : 0, axis === 2 ? -Math.sign(d.z) : 0);
+      const nx = axis === 0 ? -Math.sign(dx) : 0, nz = axis === 2 ? -Math.sign(dz) : 0;
+      normal.set(spin ? nx * spin.c + nz * spin.s : nx, axis === 1 ? -Math.sign(d.y) : 0, spin ? nz * spin.c - nx * spin.s : nz);
     }
-    return best;
+    return body ? best : props.raycast(o, d, best, normal);
   }
 
   // Call once a frame, after everything has moved and before drawing. `focus` is the player's position.

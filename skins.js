@@ -19,7 +19,7 @@ export function recipes({ surface, lit, glow, texture }) {
     tin: () => skin('tin', { metal: 0.35, color: 0xa8a096 }), rust: () => skin('rust', { metal: 0.3, color: 0xb09a86 }), steel: () => skin('rust', { metal: 0.35, color: 0x77695c }), plank: () => skin('crate', { color: 0xb8a994 }), hallFloor: () => skin('floor', { color: 0xb9b2a6 }),
     hollow: () => lit(new THREE.MeshStandardMaterial({ color: 0x0b0a09, roughness: 1 })),
     bandBlue: () => painted(0x1c4f8f), bandRed: () => painted(0x92301f), stripes: () => painted(0xc18c1e),
-    ...Object.fromEntries(['crate', 'ammo', 'jerry', 'jersey', 'jersey2', 'drumRed', 'drum2', 'gen', 'comp', 'utility', 'lamps', 'covered', 'tyre', 'bin', 'aircon', 'cement', 'fuel'].map((n) => [n, () => skin(n, { metal: 1 })])),
+    ...Object.fromEntries(['crate', 'ammo', 'jerry', 'jersey', 'jersey2', 'drumRed', 'drum2', 'gen', 'comp', 'utility', 'lamps', 'covered', 'tyre', 'bin', 'aircon', 'cement', 'fuel', 'can'].map((n) => [n, () => skin(n, { metal: 1 })])),
     glowWarm: () => glow(0xffd9a0, 2.4),
     // The street: cracked asphalt giving way to mud, blended in the shader (materials.js, kind 'street').
     street: () => {

@@ -68,7 +68,7 @@ export function buildRuins({ wall, solid, pair }) {
     wall('slab', (h.x0 + h.x1) / 2, s * (a + b) / 2, h.x1 - h.x0 - THICK, b - a, 0.22, STOREY - 0.22);
   }
   // Inside and against the houses.
-  pair('heapLow', -29.6, 6.2, { ghost: true }); pair('crate1', -25.4, 7, { tilt: 0.2 }); pair('drum', -30.2, 13.6); pair('heap', -26.6, 14.4, { tilt: 0.4 }); pair('sacks', -29.8, 18);
-  pair('cratesA', -25.5, 29.2, { tilt: 0.04 }); pair('heapLow', -28.6, 31.6, { ghost: true }); pair('bagsLow', -29.4, 36.8, { ghost: true, y: -0.02 }); pair('heap', -28.6, 41.4, { tilt: 1 }); pair('crate1', -25.3, 36.8);
+  pair('heapLow', -29.6, 6.2, { ghost: true }); pair('crate1', -25.4, 7, { tilt: 0.2 }); pair('drum', -30.2, 13.6); pair('crate1', -25.2, 13, { tilt: 0.06 }); pair('heapLow', -25.8, 12.2, { ghost: true, tilt: 0.6 }); pair('sacks', -29.8, 18);
+  pair('cratesA', -25.4, 28.3, { tilt: 0.04 }); pair('heapLow', -28.6, 31.6, { ghost: true }); pair('bagsLow', -28.2, 34.9, { y: -0.02 }); pair('drums', -30.2, 43.3); pair('heapLow', -25.6, 40.2, { ghost: true, tilt: 1 }); pair('crate1', -25.3, 36.8);
   pair('heapLow', -23.4, 12.4, { ghost: true, tilt: 2 }); pair('heapLow', -32, 11.4, { ghost: true }); pair('heapLow', -23.2, 36.4, { ghost: true }); pair('heapLow', -32.2, 30, { ghost: true, tilt: 1 });
 }

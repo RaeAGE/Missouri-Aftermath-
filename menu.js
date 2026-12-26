@@ -17,7 +17,7 @@ const STATS = [
   ['Hip accuracy', (g) => `${degrees(g.hip)} spread`, (g) => 1 - g.hip / 10],
   ['ADS accuracy', (g) => (g.ads ? `${degrees(g.ads)} spread` : 'Pinpoint'), (g) => 1 - g.ads / 7],
   ['Fire rate', (g) => `${g.rate} / sec`, (g) => g.rate / 15.5],
-  ['Magazine', (g) => `${g.mag}`, (g) => g.mag / 35],
+  ['Ammo, loaded / spare', (g) => `${g.mag} / ${g.spare}`, (g) => g.mag / 35],
   ['Reload', (g) => `${g.reload} sec`, (g) => 1 - (g.reload - 0.8) / 3],
 ];
 

@@ -23,6 +23,7 @@ export function createControls(canvas) {
     jumpPressed: false,       // true for one frame per A / Space press
     slideTap: false,          // true for one frame on a quick double-tap of B / C
     reloadPressed: false,     // true for one frame per X / R press
+    swapPressed: false,       // true for one frame per right stick click / V press
     use: false,               // held X / R: plant or defuse
     menuPressed: false,       // true for one frame per Menu / Start or P press
     confirmPressed: false,    // true for one frame per A or Enter press
@@ -42,7 +43,7 @@ export function createControls(canvas) {
   const lookStick = { x: 0, y: 0 };
   const centred = [false, false];   // fallback axes 4/5 seen at rest (triggers rest at -1)
   let hatSeenAtRest = false;
-  let bWasDown = false, lastBTap = -Infinity, reloadWasDown = false;
+  let bWasDown = false, lastBTap = -Infinity, reloadWasDown = false, swapWasDown = false;
   let deadzone = 0.15, menuWasDown = false, enterQueued = false;
   let activeIndex = -1, aWasDown = false, viewWasDown = false;
 
@@ -159,7 +160,7 @@ export function createControls(canvas) {
     state.moveX = x / len; state.moveY = y / len;
     state.lookX = state.lookY = 0;
     state.A = held('jump'); state.B = held('crouch'); state.X = state.Y = false;
-    state.LB = !!keys.KeyQ; state.RB = !!keys.KeyE; state.R3 = !!keys.KeyV;
+    state.LB = !!keys.KeyQ; state.RB = !!keys.KeyE; state.R3 = held('swap');
     state.L3 = held('sprint');
     state.dpadUp = !!keys.ArrowUp; state.dpadDown = !!keys.ArrowDown;
     state.dpadLeft = !!keys.ArrowLeft; state.dpadRight = !!keys.ArrowRight;
@@ -206,6 +207,8 @@ export function createControls(canvas) {
     const reloadDown = state.X || held('reload');
     state.reloadPressed = reloadDown && !reloadWasDown;
     reloadWasDown = state.use = reloadDown;
+    state.swapPressed = state.R3 && !swapWasDown;
+    swapWasDown = state.R3;
     if (tapped.debug || (viewDown && !viewWasDown)) state.toggleDebug = true;
     viewWasDown = viewDown;
     for (const id in tapped) tapped[id] = false;

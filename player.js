@@ -13,6 +13,8 @@ const TAP_WAIT = 0.26;   // just over the double-tap window in controls.js
 const DROP = 0.1, RISE = 0.2;   // seconds of the slide spent getting down and back up
 const STAMINA = 100, DRAIN = 120, REST = 1.2, RECOVER = 22, READY = 30;
 
+const SWAP = 0.36;   // seconds to change shoulders
+
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (t) => t * t * (3 - 2 * t);
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);   // frame-rate independent smoothing
@@ -31,12 +33,14 @@ export function createPlayer({ collide } = {}) {
     grounded: true, crouching: false, sprinting: false, aiming: false,
     speed: 0, velY: 0, crouchAmount: 0, sliding: false, slideAmount: 0, slideKick: 0,
     stamina: STAMINA, winded: false,   // winded: spent and not yet recovered
+    left: false, shoulder: 0,          // gun on the left; how far across it is, 0 right to 1 left
+    peek: 0,                           // leaning round a corner, set by peek.js
   };
   const velocity = new THREE.Vector3();
   const wish = new THREE.Vector3();
   const slideDir = new THREE.Vector3();
   let slideTime = 0, slideWait = 0, rest = 0, primed = false, pending = 0, carry = false, slideFrom = 0, slideEnd = 0;
-  let coyote = 0, buffer = 0, time = 0, air = 0, crouchWasDown = false;
+  let coyote = 0, buffer = 0, time = 0, swap = 0, air = 0, crouchWasDown = false;
 
   function move(dt, input, cameraYaw) {
 
@@ -168,9 +172,13 @@ export function createPlayer({ collide } = {}) {
 
   // Low-ready by default, raised to the shoulder to aim or fire.
   function hold(dt, input, pitch) {
+    if (input.swapPressed && !weapon.ammo.reloading) state.left = !state.left;
+    swap = THREE.MathUtils.clamp(swap + (state.left ? dt : -dt) / SWAP, 0, 1);
+    state.shoulder = smooth(swap);
+    const handing = swap > 0.12 && swap < 0.88;   // no hand on the trigger
     raise += ((combat > 0 ? 1 : 0) - raise) * ease(18, dt);
     const stride = state.grounded ? state.speed / SPEED.walk : 0;
-    fired = weapon.update(dt, input.RT > 0.4 && raise > 0.6, state.aiming ? 1 : 0,
+    fired = weapon.update(dt, input.RT > 0.4 && raise > 0.6 && !handing, state.aiming ? 1 : 0,
       stride, time * 9 * Math.min(stride, 1.4), time, input.reloadPressed);
 
     // Travel as seen by the soldier, so it can run backwards and sideways.
@@ -186,6 +194,8 @@ export function createPlayer({ collide } = {}) {
     pose.pitch = pitch;
     pose.fall = fall;
     pose.hit = hit;
+    pose.side = state.shoulder;
+    pose.peek = state.peek;
     model.animate(dt);
   }
 
@@ -221,6 +231,6 @@ export function createPlayer({ collide } = {}) {
 
   return {
     group, update, reset, health, getState: () => state, muzzle: weapon.muzzle, ammo: weapon.ammo,
-    hasFired: () => fired, setGun: weapon.setGun, setUniform: model.setUniform, soldier: model,
+    hasFired: () => fired, resupply: weapon.resupply, setGun: weapon.setGun, setUniform: model.setUniform, soldier: model,
   };
 }
