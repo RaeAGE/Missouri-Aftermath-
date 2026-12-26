@@ -5,7 +5,7 @@ import { lit, loading, texture } from './materials.js';
 import { movers } from './shadows.js';
 
 export const SWING = 1.05;   // seconds from reaching down to wearing it
-const SINK = 2.6, HANDLE = 0.57;
+const SINK = 2.6, FREE = 1.25, HANDLE = 0.57;
 const lerp = THREE.MathUtils.lerp, clamp01 = (v) => Math.min(1, Math.max(0, v)), ease = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
 
 export function createBackpack(scene) {
@@ -46,7 +46,7 @@ export function createBackpack(scene) {
 
   const state = { mode: 'none', velocity: new THREE.Vector3(), floor: 0, time: 0, spin: 0 };
 
-  // Out of the helicopter's door; the canopy opens a moment later.
+  // Out of the helicopter's door, falling free until the whole canopy will be clear below the aircraft.
   function release(at, floor) {
     bag.visible = true;
     bag.position.copy(at);
@@ -131,13 +131,13 @@ export function createBackpack(scene) {
     s.time += dt;
     let event = '';
     if (s.mode === 'chute') {
-      const open = ease((s.time - 0.45) / 0.7);
-      s.velocity.y = lerp(Math.max(-9, s.velocity.y - 12 * dt), -SINK, open);
+      const open = ease((s.time - FREE) / 0.9);
+      s.velocity.y = lerp(Math.max(-13, s.velocity.y - 12 * dt), -SINK, open);
       bag.position.y += s.velocity.y * dt;
       const swayX = Math.sin(s.time * 1.5) * 0.16 * open, swayZ = Math.cos(s.time * 1.15) * 0.12 * open;
       rest.setFromEuler(euler.set(swayX, s.time * 0.35, swayZ));
       bag.quaternion.slerp(rest, 1 - Math.exp(-4 * dt));
-      chute.root.visible = s.time > 0.35;
+      chute.root.visible = s.time > FREE;
       chute.pose(bag, open, 0, s.time);
       if (bag.position.y <= s.floor) { lie(bag.position.x, s.floor, bag.position.z, bag.rotation.y); s.time = 0; event = 'land'; chute.falling = 1.8; }
     } else if (s.mode === 'toss') {

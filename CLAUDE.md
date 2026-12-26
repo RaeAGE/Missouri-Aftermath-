@@ -45,7 +45,7 @@ Flexible File Structure (Grow as needed)
   - layout.js — exports createLayout(sizes, swap?) → { PROPS, WALLS, SOLIDS, solid, put, pair, wall, walls }; places pieces on both halves at once
   - town.js — exports SIZE, PROPS, WALLS, SOLIDS, SITES { blue, red }, DROPS, START, RETURN, NO_COVER, BACKDROP, LOOK (files, fog, sunlight); the layout of Misery, the only map
   - ruins.js — exports RUBBLE, buildRuins(layout); the brick houses you can enter
-  - arena.js — exports everything from bounds.js, plus PROPS, WALLS, SOLIDS, SITES, DROPS, LOOK, BACKDROP, SPAWNS { blue, red, all }, COVER, rampHeight(x, z)
+  - arena.js — exports everything from bounds.js, plus PROPS, WALLS, SOLIDS (flags: step = ramp tread, bars = handrail that stops bodies but not bullets), SITES, DROPS, LOOK, BACKDROP, SPAWNS { blue, red, all }, COVER, rampHeight(x, z)
   - hud.js — exports createHud({ onReload }?) → { health(health), stamina(playerState), ammo(ammo), spread(radius), gunName(name), score(team, enemy), banner(text), feed(by, victim, gun, head), hurt(), marker(head), debug(now, input) }
   - threats.js — exports createThreats(root) → { add(by { position }, amount), update(dt, position, yaw), clear() }; arcs around the crosshair pointing at whoever is shooting you (red hit, amber near miss)
   - quality.js — exports MODES (Performance, High, Ultra), DETECTED, quality (the live values), setQuality(index), onQuality(listener); graphics modes and device detection. The mode changes when the settings menu closes

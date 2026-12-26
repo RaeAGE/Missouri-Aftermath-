@@ -11,6 +11,11 @@ for (let i = 0; i < 10; i++) {
   for (const s of [1, -1]) {
     const z = s * (RAMP.z1 - 0.5 - i), h = DECK.top * (i + 0.5) / 10, under = Math.abs(z) < RAMP_OPEN ? h - 0.3 : 0;
     SOLIDS.push(Object.assign([RAMP.x0, under, z - 0.5, RAMP.x1, h, z + 0.5], { step: true }));
+    // The sides: a low concrete wall, and the handrail above it, which stops bodies but not bullets.
+    for (const x of [RAMP.x0 + 0.08, RAMP.x1 - 0.08]) {
+      SOLIDS.push([x - 0.08, h - 0.2, z - 0.5, x + 0.08, h + 0.58, z + 0.5]);
+      SOLIDS.push(Object.assign([x - 0.08, h - 0.2, z - 0.5, x + 0.08, h + 1.02, z + 0.5], { bars: true }));
+    }
   }
 }
 export function rampHeight(x, z) {

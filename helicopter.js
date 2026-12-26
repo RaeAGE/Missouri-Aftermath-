@@ -5,7 +5,7 @@ import { lit, loading, texture } from './materials.js';
 import { onQuality, quality } from './quality.js';
 import { movers } from './shadows.js';
 
-const HOVER = 16, FAR = 190, ARRIVE = 6.5, STAY = 2.6, LEAVE = 8, RELEASE = ARRIVE + 0.9;   // metres, seconds
+const HOVER = 26, FAR = 190, ARRIVE = 6.5, STAY = 2.6, LEAVE = 8, RELEASE = ARRIVE + 0.9;   // metres, seconds
 const DOOR = new THREE.Vector3(-1.5, -1.2, 0.95);   // the open side door, in the model's space
 const smooth = (t) => t * t * (3 - 2 * t);
 

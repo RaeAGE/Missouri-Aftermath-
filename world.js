@@ -89,6 +89,7 @@ export function createWorld(scene, renderer) {
     if (d.y < 0 && -o.y / d.y < best) { best = Math.max(0, -o.y / d.y); normal.set(0, 1, 0); }
     for (let i = 0; i < SOLIDS.length; i++) {
       const b = SOLIDS[i];
+      if (b.bars) continue;   // a handrail: bullets and sight pass
       let near = -Infinity, far = Infinity, axis = 0;
       for (let a = 0; a < 3; a++) {
         const from = a === 0 ? o.x : a === 1 ? o.y : o.z, step = a === 0 ? d.x : a === 1 ? d.y : d.z;
