@@ -66,7 +66,7 @@ Flexible File Structure (Grow as needed)
   - helicopter.js — exports createHelicopter(scene) → { group, call(x, z), update(dt) → true when the bag drops, stop(), flying(), hovering(), door(), drop, ready }
   - backpack.js — exports SWING, createBackpack(scene) → { bag, state, release, lie, toss, swing, ride, plant, work, rise, update, show, detail, hide, wear, ready }; the bomb bag, its parachute and the soldier's pick-up, wearing and planting moves
   - explosion.js — exports grain(size?), burnMark(), createExplosion(scene) → { blast(x, y, z), puff(x, y, z, options, must?), glare(x, y, z, power, colour?), update(dt, eye), clear() }; pooled fire, smoke, wreckage, scorch
-  - bombhud.js — exports createBombHud(root) → { update(bomb, match, camera, width, height, pad), add, show, pin (markers for others to use) }; markers, timer, prompt
+  - bombhud.js — exports createBombHud(root) → { update(bomb, match, camera, width, height, pad), add, show, pin (markers for others to use) }; compass under the score, timer between the scores, prompt at the bottom
   - supply.js — exports createSupply(bombHud, on) → { progress, nearest, update(dt, player, camera, width, height, free, more), hide() }; ammo points: marker, prompt and refill
   - peek.js — exports createPeek(world) → { update(dt, player, forward, right, aiming), seen }; leans the player out at a corner when the gun would be blocked; bots aim at `seen`
   - binds.js — exports ACTIONS, binds { action: code }, codeOf, labelOf, rebind(id, code), resetBinds(), listen(callback), heard(code); keyboard and mouse bindings, saved to localStorage

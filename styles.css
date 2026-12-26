@@ -146,17 +146,19 @@ body { --reticle: 255 255 255; }
 /* Bomb mode: see bombhud.js. */
 .mark { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 2px; font-size: 12px; font-weight: 700; white-space: nowrap; color: #fff; text-shadow: 0 1px 3px #000, 0 0 2px #000; will-change: transform; }
 .mark svg { width: 34px; height: 34px; padding: 6px; fill: #14100a; background: #ffb21a; border-radius: 50%; box-shadow: 0 0 0 2px rgba(10, 16, 28, 0.6); }
-.mark.ours svg { background: #5ff5c8; }
-.mark.theirs svg, .mark.hot svg { background: #ff4638; fill: #fff; }
-.mark.hot svg { animation: pulse 0.45s ease-in-out infinite alternate; }
-.mark b { display: grid; place-items: center; width: 32px; height: 32px; font-size: 17px; line-height: 1; transform: rotate(45deg); background: rgba(10, 16, 28, 0.78); border: 2.5px solid #ffb21a; color: #ffb21a; }
-.mark b::first-letter { font-size: 17px; }
-.mark.defend b { border-color: #ff5b4c; color: #ff5b4c; }
-.mark.site span { margin-top: 6px; }
-.fuse { position: absolute; top: 50px; left: 50%; transform: translateX(-50%); padding: 3px 14px; font-size: 25px; font-weight: 700; color: #ffb21a; background: rgba(10, 16, 28, 0.78); font-variant-numeric: tabular-nums; }
-.fuse.low { color: #fff; background: #d92a1e; }
-.prompt { position: absolute; left: 50%; top: 66%; transform: translateX(-50%); min-width: 230px; text-align: center; font-size: 16px; font-weight: 700; letter-spacing: 0.08em; color: #fff; text-shadow: 0 1px 4px #000; }
-.prompt i { display: block; height: 7px; margin-top: 7px; background: rgba(10, 16, 28, 0.72); }
+#score .fuse { padding: 6px 9px; font-weight: 700; color: #ffb21a; background: rgba(10, 16, 28, 0.86); }
+.compass { position: absolute; top: 43px; left: 50%; width: 270px; height: 28px; transform: translateX(-50%); border-top: 1px solid rgba(255, 255, 255, 0.4); }
+.compass u { position: absolute; left: 50%; top: 0; width: 1px; height: 6px; background: #fff; }
+.compass div { position: absolute; top: 5px; display: flex; gap: 5px; align-items: center; transform: translateX(-9.5px); font-size: 13px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000, 0 0 2px #000; }
+.compass svg { width: 19px; height: 19px; padding: 3.5px; fill: #14100a; background: #ffb21a; border-radius: 50%; }
+.compass b { width: 13px; height: 13px; margin: 3px; transform: rotate(45deg); border: 2px solid #ffb21a; background: rgba(10, 16, 28, 0.5); }
+.compass .ours svg { background: #5ff5c8; }
+.compass .theirs svg, .compass .hot svg { background: #ff4638; fill: #fff; }
+.compass .hot svg { animation: pulse 0.45s ease-in-out infinite alternate; }
+.compass .defend b { border-color: #ff5b4c; }
+#score .fuse.low { color: #fff; background: #d92a1e; }
+.prompt { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); min-width: 160px; text-align: center; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: #fff; text-shadow: 0 1px 3px #000, 0 0 2px #000; white-space: nowrap; }
+.prompt i { display: block; height: 4px; margin-top: 5px; background: rgba(10, 16, 28, 0.72); }
 .prompt i b { display: block; height: 100%; background: #ffb21a; transform-origin: left; transform: scaleX(0); }
 
 /* Main screen */

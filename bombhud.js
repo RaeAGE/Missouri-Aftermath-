@@ -1,4 +1,5 @@
-// Markers over things in the world, and what you need to know about the bomb: a marker on it and on the base that matters, the timer, the prompt and progress.
+// What you need to know about the bomb: a compass to it and to the base that matters, the timer, the prompt and progress.
+// Also the markers over things in the world that supply.js and nadehud.js use.
 import * as THREE from 'three';
 import { SITES } from './arena.js';
 import { binds, labelOf } from './binds.js';
@@ -8,14 +9,18 @@ const ICON = '<svg viewBox="0 0 24 24"><path d="M8 5V3.6Q8 2 9.6 2h4.8Q16 2 16 3
 
 export function createBombHud(root) {
   const add = (className, html = '') => { const el = document.createElement('div'); el.className = className; el.innerHTML = html; root.append(el); return el; };
-  const bagMark = add('mark bag', `${ICON}<span></span>`), siteMark = add('mark site', '<b>&#10005;</b><span></span>');
+  // The way to the bomb and to the base that matters: icons sliding along a line under the score, so nothing covers the view.
+  const strip = add('compass', '<u></u>'), spots = [`${ICON}<span></span>`, '<b></b><span></span>'].map((html) => { const el = document.createElement('div'); el.innerHTML = html; strip.append(el); return el; });
+  const [bagSpot, siteSpot] = spots, HALF = 1.05;   // radians from the middle of the line to its end
   const timer = add('fuse'), prompt = add('prompt', '<p></p><i><b></b></i>');
+  const scores = document.getElementById('score');
+  scores.insertBefore(timer, scores.lastElementChild);
   const words = prompt.querySelector('p'), bar = prompt.querySelector('b');
   const spot = new THREE.Vector3(), shown = new Map();
   // The page is only touched when something changed.
   const set = (el, key, value) => { const id = shown.get(el) ?? shown.set(el, {}).get(el); if (id[key] === value) return false; id[key] = value; return true; };
   const show = (el, on) => { if (set(el, 'on', on)) el.style.display = on ? '' : 'none'; };
-  for (const el of [bagMark, siteMark, timer, prompt]) show(el, false);
+  for (const el of [strip, bagSpot, siteSpot, timer, prompt]) show(el, false);
 
   // Pins `el` over a place in the world, held at the edge of the screen when that is out of view.
   function pin(el, x, y, z, camera, from, width, height, label) {
@@ -34,21 +39,29 @@ export function createBombHud(root) {
     show(el, true);
   }
 
+  // Moves an icon along the line to where its place lies; at an end means keep turning that way.
+  function aim(el, tone, x, z, camera, from) {
+    const metres = Math.round(Math.hypot(x - from.x, z - from.z));
+    spot.set(x, from.y, z).applyMatrix4(camera.matrixWorldInverse);
+    const turn = Math.max(-1, Math.min(1, Math.atan2(spot.x, -spot.z) / HALF));
+    el.style.left = `${(50 + turn * 46).toFixed(1)}%`;
+    if (set(el, 'tone', tone)) el.className = tone;
+    if (set(el, 'text', metres)) el.lastChild.textContent = metres;
+    show(el, true);
+  }
+
   function update(bomb, match, camera, width, height, pad) {
     const { you } = match, { phase, carrier, at } = bomb, live = phase !== 'off' && phase !== 'over' && you.health.hp > 0;
     const mine = carrier === you, ours = carrier && carrier.team === you.team;
-    if (!live || mine) show(bagMark, false);
+    if (!live || mine) show(bagSpot, false);
     else {
-      const p = carrier && !ours ? bomb.seenAt : at, planted = phase === 'planted';
-      const tone = planted ? 'hot' : carrier ? (ours ? 'ours' : 'theirs') : 'free';
-      if (set(bagMark, 'tone', tone)) bagMark.className = `mark bag ${tone}`;
-      pin(bagMark, p.x, p.y + (carrier ? 2.7 : 1.3), p.z, camera, you.position, width, height, planted ? (bomb.owner === you.team ? 'DEFEND' : 'DEFUSE') : carrier && !ours ? 'LAST SEEN' : phase === 'fly' ? 'DROP' : '');
+      const p = carrier && !ours ? bomb.seenAt : at;
+      aim(bagSpot, phase === 'planted' ? (bomb.owner === you.team ? 'ours' : 'hot') : carrier ? (ours ? 'ours' : 'theirs') : 'free', p.x, p.z, camera, you.position);
     }
     const goal = live && carrier ? (ours ? SITES[other(you.team)] : SITES[you.team]) : null;
-    if (goal) {
-      if (set(siteMark, 'tone', ours)) siteMark.className = `mark site ${ours ? 'attack' : 'defend'}`;
-      pin(siteMark, goal.x, 2.2, goal.z, camera, you.position, width, height, ours ? 'PLANT' : 'DEFEND');
-    } else show(siteMark, false);
+    if (goal) aim(siteSpot, ours ? 'attack' : 'defend', goal.x, goal.z, camera, you.position);
+    else show(siteSpot, false);
+    show(strip, live && (!mine || !!goal));
 
     show(timer, phase === 'planted');
     if (phase === 'planted' && set(timer, 'text', Math.ceil(bomb.left))) {
