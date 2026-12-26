@@ -9,18 +9,12 @@ import { createMatch, GOAL } from './match.js';
 import { createSounds } from './sounds.js';
 import { createMenu } from './menu.js';
 import { loading } from './materials.js';
+import { createGraphics } from './graphics.js';
 
 const canvas = document.getElementById('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
-
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
+const { renderer, pace, warm } = createGraphics(canvas, camera);
 const world = createWorld(scene, renderer);
 const effects = createEffects(scene);
 const sounds = createSounds();
@@ -243,25 +237,7 @@ function shoot(gun, cone) {
   shake = Math.min(1.6, shake + (input.LT > 0.5 ? 0.45 : 0.7) * gun.kick);
 }
 
-// Resolution steps down a notch when the frame rate keeps missing 60, never up again mid-session.
-let ready = false, sharpness = 1, slow = 0, counted = 0;
-function pace(gap) {
-  if (gap > 200) return;   // a pause, not a slow frame
-  counted++;
-  if (gap > 20) slow++;
-  if (counted < 120) return;
-  if (slow > 30 && sharpness > 0.55) { sharpness -= 0.12; resize(); }
-  counted = slow = 0;
-}
-function resize() {
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * sharpness);
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-}
-addEventListener('resize', resize);
-resize();
+let ready = false;
 
 // Capped at 60 fps, so 120 Hz+ screens do the same work as a console.
 const STEP = 1000 / 60;
@@ -284,7 +260,7 @@ requestAnimationFrame(frame);
 
 // The arena has to be on screen before anyone can start.
 
-world.ready.then(() => renderer.compileAsync(scene, camera)).then(() => {
+world.ready.then(() => warm(scene)).then(() => {
   ready = true;
   waiting.style.opacity = 0;
   setTimeout(() => waiting.remove(), 500);

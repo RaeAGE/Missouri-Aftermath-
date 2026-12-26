@@ -33,6 +33,8 @@ export function createSky(scene, renderer) {
     for (let i = 0; i < px.length; i++) if (i % 4 !== 3 && fromHalfFloat(px[i]) > 6) px[i] = toHalfFloat(6);   // the lamp above is the sun
     day.mapping = picture.mapping = THREE.EquirectangularReflectionMapping;
     picture.colorSpace = THREE.SRGBColorSpace;
+    picture.generateMipmaps = false;
+    picture.minFilter = THREE.LinearFilter;
     const maker = new THREE.PMREMGenerator(renderer);
     scene.environment = maker.fromEquirectangular(day).texture;
     maker.dispose();

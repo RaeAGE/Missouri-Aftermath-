@@ -5,15 +5,23 @@ import { HALL } from './arena.js';
 
 const DIR = './assets/arena/';
 export const loading = new THREE.LoadingManager();
+let allIn;
+export const loaded = new Promise((done) => { allIn = done; });   // every arena file has arrived
+loading.onLoad = () => allIn();
 const pictures = new THREE.TextureLoader(loading);
 export const FOCUS = { value: new THREE.Vector3() };   // the middle of the real shadow map
 
+// Each file becomes one texture, however many materials use it.
+const shared = new Map();
 export function texture(name, { colour = false, repeat = true } = {}) {
+  if (shared.has(name)) return shared.get(name);
   const t = pictures.load(`${DIR}${name}.webp`);
   t.flipY = false;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  else { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
   t.anisotropy = 4;
   if (colour) t.colorSpace = THREE.SRGBColorSpace;
+  shared.set(name, t);
   return t;
 }
 const sky = { value: texture('light', { repeat: false }) }, sun = { value: texture('sun', { repeat: false }) };
@@ -28,26 +36,26 @@ const HELPERS = `#include <common>
     return mix(mix(grain(i), grain(i + vec2(1, 0)), f.x), mix(grain(i + vec2(0, 1)), grain(i + vec2(1, 1)), f.x), f.y); }
   float inHall(vec3 p) { return step(${f(HALL.x0)}, p.x) * step(p.x, ${f(HALL.x1)}) * step(abs(p.z), ${f(HALL.z)}) * step(p.y, ${f(HALL.h)}); }
   vec2 onMap(vec2 p) { return (p + vec2(31.0, 45.0)) / vec2(62.0, 90.0); }
+  vec2 facing() { return vOut.xz / max(length(vOut), 0.001); }
   // 1 in sunlight, 0 in shade: baked at the ground, at chest height and at deck height.
   float farSun() {
     float away = smoothstep(15.0, 20.0, distance(vSpot.xz, uFocus.xz));
     if (away <= 0.0) return 1.0;
-    vec3 lit = texture2D(uSun, onMap(vSpot.xz + normalize(vOut).xz * 0.25)).rgb;
+    vec3 lit = textureLod(uSun, onMap(vSpot.xz + facing() * 0.25), 0.0).rgb;
     float shade = vSpot.y < 1.6 ? mix(lit.r, lit.g, clamp(vSpot.y / 1.6, 0.0, 1.0)) : mix(lit.g, lit.b, clamp((vSpot.y - 1.6) / 1.75, 0.0, 1.0));
     shade = mix(shade, 1.0, smoothstep(5.2, 6.4, vSpot.y) * (1.0 - inHall(vSpot)));
     shade = max(shade, step(31.0, max(abs(vSpot.x), abs(vSpot.z) - 14.0)));
     return mix(1.0, shade, away);
   }`;
 const AMBIENT = `#include <aomap_fragment>
-  vec3 side = normalize(vOut);
-  vec2 at = vSpot.xz + side.xz * 0.35;
-  vec2 open = texture2D(uSky, onMap(at)).rg;
+  vec2 at = vSpot.xz + facing() * 0.35;
+  vec2 open = textureLod(uSky, onMap(at), 0.0).rg;
   float indoors = inHall(vec3(at.x, vSpot.y - 0.05, at.y));
   float bright = mix(mix(open.r, open.g, clamp(vSpot.y / 1.6, 0.0, 1.0)), 1.0, smoothstep(1.6, 4.2, vSpot.y));
   bright = max(mix(bright, min(open.r, 0.4) * 0.55 + 0.04, indoors), 0.05);
   reflectedLight.indirectDiffuse *= bright;
   reflectedLight.indirectSpecular *= bright;
-  reflectedLight.indirectDiffuse += indoors * uLamps * diffuseColor.rgb * (0.35 + 0.65 * open.r) * (0.75 + 0.25 * side.y);`;
+  reflectedLight.indirectDiffuse += indoors * uLamps * diffuseColor.rgb * (0.35 + 0.65 * open.r) * (0.75 + 0.25 * vOut.y / max(length(vOut), 0.001));`;
 const SUNLIT = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );',
   'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= farSun();');
 

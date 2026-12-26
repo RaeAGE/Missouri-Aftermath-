@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HALF_X, HALF_Z, HALL, PROPS, SOLIDS, SPAWNS, rampHeight } from './arena.js';
 import { NODES } from './nodes.js';
-import { lit, loading, material, texture } from './materials.js';
+import { lit, loaded, loading, material, texture } from './materials.js';
 import { createMarkings } from './markings.js';
 import { createWalls } from './walls.js';
 import { createSky } from './sky.js';
@@ -145,5 +145,5 @@ export function createWorld(scene, renderer) {
 
   // `focus` is the player position: the sharp shadows stay around it.
   const update = (dt, focus) => sky.follow(focus);
-  return { update, collide, raycast, spawns: SPAWNS, nodes: NODES, ready: Promise.all([models, sky.ready]) };
+  return { update, collide, raycast, spawns: SPAWNS, nodes: NODES, ready: Promise.all([models, sky.ready, loaded]) };
 }
