@@ -19,12 +19,12 @@ export const KINDS = {
   },
   shotgun: {
     label: 'SHOTGUNS', damage: 99, head: 130, far: 18, near: 7, fade: 18, hip: 5, ads: 3.5, rate: 1, mag: 6, mags: 3, reload: 2.4,
-    pellets: 9, zoom: 9, kick: 2.6, unit: 0.145, stock: true, hold: [0.12, 1.95], sound: ['shotgun1', 'shotgun2'], after: 'pump',
+    pellets: 9, zoom: 9, kick: 2.6, unit: 0.145, stock: true, hold: [0.12, 1.95], sound: ['shotgun1', 'shotgun2'], after: 'shotgun_rack',
     flash: { style: 'blast', points: 13, size: 0.46, length: 0.6, time: 0.085, tint: 0xffb04d, smoke: 1 },
   },
   sniper: {
     label: 'SNIPERS', damage: 90, head: 200, far: 90, near: 100, fade: 120, hip: 7, ads: 0, rate: 0.8, mag: 5, mags: 3, reload: 2.6,
-    pellets: 1, zoom: 40, kick: 3, unit: 0.14, stock: true, hold: [0.12, 1.45], sound: ['sniper1', 'sniper2'], after: 'rack',
+    pellets: 1, zoom: 40, kick: 3, unit: 0.14, stock: true, hold: [0.12, 1.45], sound: ['sniper1', 'sniper2'], after: 'rifle_bolt',
     flash: { style: 'flare', points: 2, size: 0.52, length: 0.85, time: 0.09, tint: 0xffd49a, smoke: 0.8 },
   },
   pistol: {

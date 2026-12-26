@@ -61,7 +61,7 @@ export function createHud({ onReload } = {}) {
       ammoEl.classList.toggle('reloading', reloading);
       if (reloading) {
         ammoEl.style.setProperty('--reload', `${seconds}s`);
-        onReload?.(seconds);
+        onReload?.(seconds, Math.min(size - mag, reserve));
       }
     }
   }

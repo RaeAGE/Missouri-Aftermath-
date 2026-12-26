@@ -54,7 +54,6 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
 #ammo-status { font-size: 12px; letter-spacing: 0.2em; }
 #ammo.last #ammo-reserve { color: #ffb21a; opacity: 1; }
 #ammo.dry #ammo-reserve, #ammo.dry #ammo-status { visibility: visible; color: #ff4655; }
-.mark.supply svg { background: #d8d2b4; }
 #ammo-bar { height: 3px; margin-top: 4px; background: #ff4655; transform-origin: left; }
 #ammo.reloading #ammo-status, #ammo.reloading #ammo-bar { visibility: visible; }
 #ammo.reloading #ammo-bar { animation: reload var(--reload, 1.4s) linear forwards; }
@@ -152,6 +151,7 @@ body { --reticle: 255 255 255; }
 .compass div { position: absolute; top: 5px; display: flex; gap: 5px; align-items: center; transform: translateX(-9.5px); font-size: 13px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000, 0 0 2px #000; }
 .compass svg { width: 19px; height: 19px; padding: 3.5px; fill: #14100a; background: #ffb21a; border-radius: 50%; }
 .compass b { width: 13px; height: 13px; margin: 3px; transform: rotate(45deg); border: 2px solid #ffb21a; background: rgba(10, 16, 28, 0.5); }
+.compass .supply svg { background: #d8d2b4; }
 .compass .ours svg { background: #5ff5c8; }
 .compass .theirs svg, .compass .hot svg { background: #ff4638; fill: #fff; }
 .compass .hot svg { animation: pulse 0.45s ease-in-out infinite alternate; }

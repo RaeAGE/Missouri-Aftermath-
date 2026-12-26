@@ -1,5 +1,5 @@
 // What you need to know about the bomb: a compass to it and to the base that matters, the timer, the prompt and progress.
-// Also the markers over things in the world that supply.js and nadehud.js use.
+// Also the compass for supply.js, and markers over things in the world for nadehud.js.
 import * as THREE from 'three';
 import { SITES } from './arena.js';
 import { binds, labelOf } from './binds.js';
@@ -16,7 +16,7 @@ export function createBombHud(root) {
   const scores = document.getElementById('score');
   scores.insertBefore(timer, scores.lastElementChild);
   const words = prompt.querySelector('p'), bar = prompt.querySelector('b');
-  const spot = new THREE.Vector3(), shown = new Map();
+  const spot = new THREE.Vector3(), shown = new Map(), turns = new Map();
   // The page is only touched when something changed.
   const set = (el, key, value) => { const id = shown.get(el) ?? shown.set(el, {}).get(el); if (id[key] === value) return false; id[key] = value; return true; };
   const show = (el, on) => { if (set(el, 'on', on)) el.style.display = on ? '' : 'none'; };
@@ -45,9 +45,29 @@ export function createBombHud(root) {
     spot.set(x, from.y, z).applyMatrix4(camera.matrixWorldInverse);
     const turn = Math.max(-1, Math.min(1, Math.atan2(spot.x, -spot.z) / HALF));
     el.style.left = `${(50 + turn * 46).toFixed(1)}%`;
+    turns.set(el, turn);
     if (set(el, 'tone', tone)) el.className = tone;
     if (set(el, 'text', metres)) el.lastChild.textContent = metres;
     show(el, true);
+  }
+
+  // Another icon on the compass, for supply.js. It drops to a second row when a bomb icon is in the same place.
+  let bombOn = false, guideOn = false;
+  function guide(icon, tone) {
+    const el = document.createElement('div');
+    el.innerHTML = `${icon}<span></span>`;
+    strip.append(el);
+    show(el, false);
+    const flip = (on) => { guideOn = on; show(el, on); show(strip, bombOn || on); };
+    return {
+      point(x, z, camera, from) {
+        aim(el, tone, x, z, camera, from);
+        const crowded = spots.some((s) => shown.get(s).on && Math.abs(turns.get(s) - turns.get(el)) < 0.36);
+        if (set(el, 'row', crowded)) el.style.top = crowded ? '28px' : '';
+        flip(true);
+      },
+      hide() { flip(false); },
+    };
   }
 
   function update(bomb, match, camera, width, height, pad) {
@@ -61,7 +81,8 @@ export function createBombHud(root) {
     const goal = live && carrier ? (ours ? SITES[other(you.team)] : SITES[you.team]) : null;
     if (goal) aim(siteSpot, ours ? 'attack' : 'defend', goal.x, goal.z, camera, you.position);
     else show(siteSpot, false);
-    show(strip, live && (!mine || !!goal));
+    bombOn = live && (!mine || !!goal);
+    show(strip, bombOn || guideOn);
 
     show(timer, phase === 'planted');
     if (phase === 'planted' && set(timer, 'text', Math.ceil(bomb.left))) {
@@ -77,5 +98,5 @@ export function createBombHud(root) {
       bar.style.transform = `scaleX(${working || enemyWork ? bomb.progress.toFixed(3) : 0})`;
     }
   }
-  return { update, add, show, pin };
+  return { update, add, show, pin, guide };
 }

@@ -1,8 +1,9 @@
 // All audio: recorded gunshots, reloads, hits and footsteps (CC0, see assets/CREDITS.md).
 const NAMES = [
   'ak1', 'ak2', 'ar1', 'ar2', 'bullpup1', 'bullpup2', 'smg1', 'smg2', 'shotgun1', 'shotgun2', 'sawed1', 'sniper1', 'sniper2',
-  'pistol1', 'pistol2', 'revolver1', 'magout', 'magin', 'rack', 'pump', 'hit', 'head', 'wall', 'click', 'step1', 'step2', 'step3', 'step4',
+  'pistol1', 'pistol2', 'revolver1', 'hit', 'head', 'wall', 'click', 'step1', 'step2', 'step3', 'step4',
   'rotor', 'boom', 'beep', 'armed', 'defused', 'grab', 'chute',
+  'rifle_out', 'rifle_in', 'rifle_bolt', 'pistol_out', 'pistol_in', 'pistol_rack', 'shell1', 'shell2', 'shell3', 'shotgun_rack', 'wheel_open', 'wheel_round', 'wheel_close', 'ammo',
   'frag', 'flash', 'ringing', 'hiss', 'clink', 'pin', 'throw',
 ];
 
@@ -104,10 +105,24 @@ export function createSounds() {
     rotor.pan?.pan.setTargetAtTime(side, now, 0.08);
   }
 
-  function reload(seconds) {
-    play('magout', 0.6, 0.08);
-    play('magin', 0.7, seconds * 0.55);
-    play('rack', 0.6, Math.max(0, seconds - 0.4));
+  // Each kind of gun is loaded its own way. `rounds`: how many go in, for shells and revolvers.
+  function reload(seconds, gun, rounds) {
+    const vary = () => 0.97 + Math.random() * 0.06;
+    if (gun.kind === 'shotgun') {
+      const room = seconds - 0.6, count = Math.max(1, Math.min(rounds, Math.floor(room / 0.3))), gap = Math.min(0.55, room / count);
+      for (let i = 0; i < count; i++) play(`shell${i % 3 + 1}`, 0.7, 0.1 + i * gap, vary());
+      play('shotgun_rack', 0.75, Math.max(0, seconds - 0.5));
+    } else if (gun.kind === 'revolver') {
+      const count = Math.max(1, rounds), gap = Math.min(0.24, (seconds - 0.95) / count);
+      play('wheel_open', 0.7, 0.06);
+      for (let i = 0; i < count; i++) play('wheel_round', 0.6, 0.6 + i * gap, vary());
+      play('wheel_close', 0.8, Math.max(0, seconds - 0.28));
+    } else {
+      const set = gun.kind === 'pistol' ? 'pistol' : 'rifle', pitch = gun.kind === 'smg' ? 1.1 : gun.kind === 'sniper' ? 0.92 : 1;
+      play(`${set}_out`, 0.75, 0.1, pitch * vary());
+      play(`${set}_in`, 0.85, seconds * 0.52, pitch * vary());
+      play(set === 'pistol' ? 'pistol_rack' : 'rifle_bolt', 0.75, Math.max(seconds - 0.5, seconds * 0.52 + 0.24), pitch);
+    }
   }
 
   // Ringing ears: everything else goes dull, then comes back.

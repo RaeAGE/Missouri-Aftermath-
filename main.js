@@ -25,7 +25,7 @@ const { renderer, pace, warm, draw } = createGraphics(canvas, camera, scene);
 const world = createWorld(scene, renderer);
 const effects = createEffects(scene);
 const sounds = createSounds();
-const hud = createHud({ onReload: sounds.reload });
+const hud = createHud({ onReload: (seconds, rounds) => sounds.reload(seconds, menu.pick.gun, rounds) });
 
 const waiting = document.getElementById('loading');
 loading.onProgress = (url, done, total) => waiting.style.setProperty('--done', `${Math.round(done / Math.max(total, 60) * 100)}%`);
@@ -102,7 +102,7 @@ const bomb = match.bomb = createBomb(scene, world, match, {
   win(team) { match.win(team); if (!match.over) say(team === match.team ? 'THEIR BASE IS GONE' : 'THEY BLEW UP YOUR BASE', 5); },
 });
 let rumble = 0;
-const supply = createSupply(bombHud, () => { grenades.refill(); sounds.place('magin', 1.4, 0, 0); sounds.place('rack', 1, 0, 0); });
+const supply = createSupply(bombHud, () => { grenades.refill(); sounds.place('ammo', 0.9, 0, 0); });
 
 nadeHud = createNadeHud(document.getElementById('hud'), bombHud, canvas);
 grenades = createGrenades(scene, world, match, player, bomb.fire, {
@@ -240,7 +240,7 @@ function update(dt) {
     hud.banner(match.over ? `${result}. MAIN MENU IN ${Math.ceil(match.wait)}` : left > 0 ? `${killer} GOT YOU. BACK IN ${left}` : noticeTime > 0 ? notice : '');
   }
   bombHud.update(bomb, match, camera, canvas.clientWidth, canvas.clientHeight, input.mode === 'gamepad');
-  supply.update(paused ? 0 : dt, player, camera, canvas.clientWidth, canvas.clientHeight, !busy && !match.over, grenades.short());
+  supply.update(paused ? 0 : dt, player, camera, !busy && !match.over, grenades.short());
   nadeHud.update(paused ? 0 : dt, grenades, camera, canvas.clientWidth, canvas.clientHeight, match.you);
   const { heli } = bomb, reach = heli.flying() && !paused ? heli.group.position.distanceTo(camera.position) : 999;
   sounds.fly(Math.max(0, 0.85 / (1 + (reach / 30) ** 2) - 0.02), side(heli.group.position));
