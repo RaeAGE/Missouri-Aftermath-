@@ -3,7 +3,7 @@ import { GUNS, KINDS } from './guns.js';
 
 const KEY = 'missouri-aftermath-loadout';
 const TEAMS = [['blue', 'BLUE'], ['red', 'RED']];
-const MODES = [['bomb', 'BOMB'], ['tdm', 'TEAM DEATHMATCH']];
+const MODES = [['bomb', 'RETURN TO SENDER'], ['tdm', 'TEAM DEATHMATCH']];
 const ORDER = Object.keys(KINDS), TOP = 60;   // metres across the damage chart
 const REPEAT_DELAY = 0.35, REPEAT = 0.12;
 const metres = (v) => `${v} m`, degrees = (v) => `${v.toFixed(1)}°`;

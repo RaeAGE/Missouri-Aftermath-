@@ -46,7 +46,7 @@ Flexible File Structure (Grow as needed)
   - post.js — exports createPost(renderer, scene, camera) → { render(), setSize(w, h), dispose() }; Ultra only: ambient occlusion and glow
   - legs.js — exports createLegs(world, nav, out) → { goal, moved, scraped, goTo, move, follow, settle, reset, lastLeg() }; bot movement, used by brain.js
   - contact.js — exports shade(); the dark patch under feet
-  - bomb.js — exports PLANT, DEFUSE, FUSE (seconds), createBomb(scene, world, match, on) → { phase, carrier, owner, worker, progress, left, at, seenAt, heli, ready, start(), stop(), update(dt, using, camera) → holds the player still, downed(fighter), canWork(fighter) }; bomb mode rules. phase: off, fly, fall, loose, carried, planted, over. Best of 5: three explosions win
+  - bomb.js — the mode called "Return to Sender" on the main screen (id `bomb`); exports PLANT, DEFUSE, FUSE (seconds), createBomb(scene, world, match, on) → { phase, carrier, owner, worker, progress, left, at, seenAt, heli, ready, start(), stop(), update(dt, using, camera) → holds the player still, downed(fighter), canWork(fighter) }; bomb mode rules. phase: off, fly, fall, loose, carried, planted, over. Best of 5: three explosions win
   - squad.js — exports createSquad(world, match) → { direct(bomb) }; what each team's bots do about the bomb
   - helicopter.js — exports createHelicopter(scene) → { group, call(x, z), update(dt) → true when the bag drops, stop(), flying(), hovering(), door(), drop, ready }
   - backpack.js — exports SWING, createBackpack(scene) → { bag, state, release, lie, toss, swing, ride, plant, work, rise, update, show, detail, hide, wear, ready }; the bomb bag, its parachute and the soldier's pick-up, wearing and planting moves
