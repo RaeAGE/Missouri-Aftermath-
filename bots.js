@@ -196,6 +196,6 @@ export function createBot(scene, world, mates, side, look = 0) {
 
   return {
     raycast, damage, hurt, update, reset, setVisible: (on) => { group.visible = on; }, health, position: group.position, getSpeed: () => mind.speed, getCrouch: () => duck,
-    muzzle: weapon.muzzle, weapon, setUniform: model.setUniform,
+    muzzle: weapon.muzzle, weapon, setUniform: model.setUniform, soldier: model, assign: brain.assign,
   };
 }

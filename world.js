@@ -137,5 +137,5 @@ export function createWorld(scene, renderer) {
     }
     shadows?.render(focus);
   }
-  return { prepare, collide, raycast, spawns: SPAWNS, nodes: NODES, ready: Promise.all([models, sky.ready, loaded]) };
+  return { prepare, burn: props.burn, collide, raycast, spawns: SPAWNS, nodes: NODES, ready: Promise.all([models, sky.ready, loaded]) };
 }

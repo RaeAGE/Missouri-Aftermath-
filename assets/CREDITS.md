@@ -8,3 +8,5 @@
 - `arena/sky.jpg`, `arena/sky.hdr`: "Spruit Sunrise" from Poly Haven, via the three.js repository. CC0 1.0.
 - `arena/gravel_*`: "Sandy gravel 01" by cgbookcase.com, via google/filament. CC0 1.0.
 - `arena/concrete_*`, `arena/light.webp`, `arena/sun.webp`: generated for this project.
+- `bomb/heli.glb`, `bomb/heli_a.webp` and `sounds/rotor`: the MH-60 Black Hawk and its rotor recordings from the FlightGear UH-60 (https://github.com/FGMEMBERS/UH-60) by Emmanuel Baranger, Garry Brown, StuartC, Reagan Thomas, Maik Justus, Geed, Anders Gidenstam and Hitoshi Uchida. GPL v2 or later: the licence is in `bomb/LICENSE-FlightGear-UH60.txt` and must stay with them. Converted to glTF, simplified, side door opened, sounds mixed and looped.
+- `bomb/bag.glb`, `bomb/fabric_*` and `sounds/` boom, beep, armed, defused, grab, chute: made for this project.

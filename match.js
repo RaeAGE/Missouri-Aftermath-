@@ -1,4 +1,4 @@
-// Team deathmatch, five a side: who fights whom, damage between fighters, respawns and the score.
+// The match, five a side, as bomb mode (rules in bomb.js) or team deathmatch: who fights whom, damage between fighters, respawns and the score.
 import { quality } from './quality.js';
 import * as THREE from 'three';
 import { createBot } from './bots.js';
@@ -6,7 +6,7 @@ import { createNav } from './nav.js';
 import { createCover } from './cover.js';
 import { GUNS, damageAt } from './guns.js';
 
-export const GOAL = 50;
+export const GOALS = { bomb: 3, tdm: 50 };   // explosions, or eliminations
 const SIZE = 5, RESPAWN = 4, SHIELD = 1.5, INTERVAL = 8, LOOK = 0.3;
 // Bots hit softer than their guns would for you: this much damage a second at most, and never over MAX a shot.
 const DPS = 70, MAX = 40;
@@ -18,7 +18,7 @@ const other = (team) => (team === 'blue' ? 'red' : 'blue');
 export function createMatch(scene, world, player, on) {
   const mates = { nav: createNav(world), cover: createCover(world) };
   const score = { blue: 0, red: 0 }, eye = new THREE.Vector3(), dir = new THREE.Vector3(), normal = new THREE.Vector3();
-  const match = { score, team: 'blue', you: null, over: false, wait: 0 };
+  const match = { score, team: 'blue', mode: 'bomb', player, you: null, over: false, wait: 0, bomb: null };
   const lanes = [1, 0, 2, 0, 1, 2];
 
   const fighter = (team, slot, bot, name) => ({
@@ -68,6 +68,11 @@ export function createMatch(scene, world, player, on) {
         const { health, position } = friends[k];
         if (friends[k] !== f && health.hp > 0) ally = Math.min(ally, Math.hypot(position.x - spot.x, position.z - spot.z));
       }
+      // A planted bomb: nobody comes back on top of it, or a whole map away.
+      if (match.bomb?.phase === 'planted') { const d = Math.hypot(spot.x - match.bomb.at.x, spot.z - match.bomb.at.z); s -= Math.abs(d - 32) * 1.6 + (d < 20 ? 70 : 0); }
+      // The carrier's own side comes back within reach of the push.
+      const lead = match.bomb?.carrier;
+      if (lead && lead.team === f.team) s = s - spot.z * home * 0.35 - Math.abs(Math.hypot(spot.x - lead.position.x, spot.z - lead.position.z) - 22) * 1.8;
       s += closest * 1.1 - (closest < NEAR ? (NEAR - closest) * 12 : 0) - ally * 0.5;
       if (s > bestScore) { bestScore = s; best = spot; }
     }
@@ -88,7 +93,8 @@ export function createMatch(scene, world, player, on) {
 
   // Sets both teams up around the player's colour and starts from nil.
   // `visible` is off behind the main screen, where only the player's soldier is shown.
-  function start(team, visible = true) {
+  function start(team, visible = true, mode = match.mode) {
+    match.mode = mode;
     match.team = you.team = team;
     match.over = false;
     score.blue = score.red = 0;
@@ -103,10 +109,35 @@ export function createMatch(scene, world, player, on) {
     tint.color.set(team === 'blue' ? 0x6ec0ff : 0xff8468);
     you.deaths = 0;
     markers.forEach((m) => { m.visible = false; });
+    on.score(score, match);
+    round(visible);
+  }
+
+  // Everyone back to their base; in bomb mode the helicopter comes again.
+  function round(play = true) {
+    match.bomb?.stop();
     opening = true;
     everyone.blue.forEach(spawn);
     everyone.red.forEach(spawn);
     opening = false;
+    if (match.mode === 'bomb' && play) match.bomb.start();
+  }
+
+  // Damage that is nobody's bullet: the bomb.
+  const BLAST = { name: 'BOMB' };
+  function hurt(f, amount, team) {
+    if (f.health.hp <= 0 || !(f.bot ? f.bot.hurt(amount) : f.health.damage(amount))) return;
+    f.deaths++;
+    f.down = RESPAWN;
+    on.kill({ name: 'The bomb', team, bot: true }, f, BLAST, false);
+    if (f === you) on.playerDown({ name: 'THE BOMB' });
+  }
+  function win(team) {
+    if (score[team] >= GOALS[match.mode] && !match.over) {
+      match.over = true;
+      match.wait = INTERVAL;
+      on.over(team);
+    }
     on.score(score, match);
   }
 
@@ -132,16 +163,14 @@ export function createMatch(scene, world, player, on) {
 
   function downed(f, by, gun, head) {
     f.deaths++;
-    f.down = RESPAWN;
-    score[by.team]++;
+    // Having the bomb buys time: the other side comes back slower while it is carried or ticking.
+    const holder = match.mode === 'bomb' ? match.bomb.carrier?.team ?? match.bomb.owner : null;
+    f.down = holder && holder !== f.team ? RESPAWN * 2.25 : RESPAWN;
+    match.bomb?.downed(f);
+    if (match.mode === 'tdm') score[by.team]++;
     on.kill(by, f, gun, head);
     if (f === you) on.playerDown(by);
-    if (score[by.team] >= GOAL && !match.over) {
-      match.over = true;
-      match.wait = INTERVAL;
-      on.over(by.team);
-    }
-    on.score(score, match);
+    if (match.mode === 'tdm') win(by.team);
   }
 
   // A bot's bullet, already traced to where it ends.
@@ -150,7 +179,7 @@ export function createMatch(scene, world, player, on) {
     const { foe, team } = shooter, { gun } = shooter.bot.weapon;
     on.shot(from, to, gun, team, hitWall ? wallNormal : null, foe === you ? shooter : null);
     if (!hitFoe || match.over || foe.shield > 0 || foe.health.hp <= 0) return;
-    const amount = Math.min(MAX, DPS / gun.rate) * damageAt(gun, distance, false) * gun.pellets / gun.damage;
+    const amount = Math.min(MAX, DPS / gun.rate) * damageAt(gun, distance, false) * gun.pellets / gun.damage * (match.mode === 'bomb' && match.bomb.carrier === foe ? 0.6 : 1);   // the pack stops some of it
     if (foe === you) {
       on.playerHurt(shooter, amount);
       if (you.health.damage(amount)) downed(you, shooter, gun, false);
@@ -226,5 +255,5 @@ export function createMatch(scene, world, player, on) {
     return best;
   }
 
-  return Object.assign(match, { start, update, raycast, damage, nearestEnemy, everyone });
+  return Object.assign(match, { start, round, update, raycast, damage, hurt, win, nearestEnemy, everyone });
 }

@@ -13,7 +13,7 @@ const UP = new THREE.Vector3(0, 1, 0), TALL = 2.4, WIDE = 2.4;
 // `list` holds { model, x, y, z, yaw, team, far? }; `far` ones cast no shadow.
 export function createProps(root, list) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), size = new THREE.Vector3(1, 1, 1), box = new THREE.Box3();
-  const variants = [], casters = [], frustum = new THREE.Frustum(), sphere = new THREE.Sphere();
+  const variants = [], casters = [], frustum = new THREE.Frustum(), sphere = new THREE.Sphere(), tilt = new THREE.Euler();
 
   // Boxes nothing can be seen through, a little smaller than what they stand for.
   const blockers = [[X0 - 0.4, 0, -HALF_Z, X0 - 0.1, 5, HALF_Z], [X1 + 0.1, 0, -HALF_Z, X1 + 0.4, 5, HALF_Z], [X0, 0, HALF_Z + 0.1, X1, 5, HALF_Z + 0.4], [X0, 0, -HALF_Z - 0.4, X1, 5, -HALF_Z - 0.1]];
@@ -69,6 +69,7 @@ export function createProps(root, list) {
       const levels = ['', '_lod1', '_lod2'].map((level) => parts(model + level).map(({ geometry, material: { name } }) => {
         const skin = name === 'container2' && team ? 'container1' : name === 'scifi_car_glass' && model === 'coach' ? 'window' : name;
         const mesh = new THREE.InstancedMesh(geometry, material(skin), items.length);
+        if (items.some((o) => o.site)) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(items.length * 3).fill(1), 3);
         mesh.receiveShadow = !mesh.material.isMeshBasicMaterial;
         mesh.frustumCulled = mesh.visible = false;   // cull() decides, copy by copy
         root.add(mesh);
@@ -78,7 +79,7 @@ export function createProps(root, list) {
         const matrix = place(o).clone(), spots = [];
         for (const c of corners) spots.push(...p.copy(c).applyMatrix4(matrix).toArray());
         const centre = box.getCenter(new THREE.Vector3()).applyMatrix4(matrix);
-        return { matrix, corners: spots, centre, radius: min.distanceTo(max) / 2, level: -1, by: -1 };
+        return { matrix, whole: matrix.clone(), site: o.site, burnt: false, corners: spots, centre, radius: min.distanceTo(max) / 2, level: -1, by: -1 };
       }) });
     }
     // Shadow casters: all copies, lighter models, in patches so far ones are skipped.
@@ -95,6 +96,16 @@ export function createProps(root, list) {
       }
     }
   });
+
+  // Chars everything at a bomb site and knocks it askew, or puts it back.
+  function burn(site, on) {
+    for (const { items } of variants) for (const item of items) if (item.site && (!site || item.site === site) && item.burnt !== on) {
+      item.burnt = on;
+      item.level = -2;   // refill
+      item.matrix.copy(item.whole);
+      if (on) item.matrix.multiply(m.makeRotationFromEuler(tilt.set(Math.random() * 0.24 - 0.12, Math.random() * 0.9 - 0.45, Math.random() * 0.24 - 0.12)));
+    }
+  }
 
   // Decides what to draw for this view, and refills the copies of a model only when that changed.
   function cull(camera) {
@@ -119,10 +130,14 @@ export function createProps(root, list) {
       for (let l = 0; l < 3; l++) for (let k = 0; k < levels[l].length; k++) {
         const mesh = levels[l][k];
         let n = 0;
-        for (let i = 0; i < items.length; i++) if (items[i].level === l) items[i].matrix.toArray(mesh.instanceMatrix.array, 16 * n++);
+        for (let i = 0; i < items.length; i++) if (items[i].level === l) {
+          if (mesh.instanceColor) mesh.instanceColor.array.fill(items[i].burnt ? 0.05 : 1, n * 3, n * 3 + 3);
+          items[i].matrix.toArray(mesh.instanceMatrix.array, 16 * n++);
+        }
         mesh.count = n;
         mesh.visible = n > 0;
         if (n) mesh.instanceMatrix.needsUpdate = true;
+        if (n && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
     }
   }
@@ -133,5 +148,5 @@ export function createProps(root, list) {
     for (let k = 0; k < 8; k++) { body.corners[k * 3] = at.x + (k & 1 ? 1.1 : -1.1); body.corners[k * 3 + 1] = at.y + (k & 2 ? 2.1 : 0); body.corners[k * 3 + 2] = at.z + (k & 4 ? 1.1 : -1.1); }
     return hidden(body, eye);
   }
-  return { ready, casters, cull, outOfSight };
+  return { ready, casters, cull, burn, outOfSight };
 }

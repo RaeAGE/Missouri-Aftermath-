@@ -1,5 +1,7 @@
-// Universal input: Xbox gamepad (primary) and keyboard/mouse.
+// Universal input: Xbox gamepad (primary) and keyboard/mouse, whose keys come from binds.js.
 // Gamepad and keyboard/mouse are merged every frame; `mode` is only a label for the HUD.
+import { ACTIONS, binds, codeOf, heard } from './binds.js';
+
 const CURVE = 1.6;          // >1 gives finer control near the centre
 const DOUBLE_TAP = 250;     // ms
 const BUTTONS = {
@@ -21,21 +23,28 @@ export function createControls(canvas) {
     jumpPressed: false,       // true for one frame per A / Space press
     slideTap: false,          // true for one frame on a quick double-tap of B / C
     reloadPressed: false,     // true for one frame per X / R press
+    use: false,               // held X / R: plant or defuse
     menuPressed: false,       // true for one frame per Menu / Start or P press
     confirmPressed: false,    // true for one frame per A or Enter press
     toggleDebug: false,
     pad: null,                // active Gamepad, for the debug readout
     lastButton: -1,
   };
-  const keys = Object.create(null);
-  const mouse = { left: false, right: false };
+  const keys = Object.create(null);     // code → held
+  const tapped = Object.create(null);   // action → pressed since the last frame, so quick taps and the wheel count
+  const press = (code) => {
+    keys[code] = true;
+    for (const [id] of ACTIONS) if (binds[id] === code) tapped[id] = true;
+    state.mode = 'keyboard/mouse';
+  };
+  const held = (id) => !!(keys[binds[id]] || tapped[id]);
   const moveStick = { x: 0, y: 0 };
   const lookStick = { x: 0, y: 0 };
   const centred = [false, false];   // fallback axes 4/5 seen at rest (triggers rest at -1)
   let hatSeenAtRest = false;
   let bWasDown = false, lastBTap = -Infinity, reloadWasDown = false;
-  let deadzone = 0.15, menuWasDown = false, menuQueued = false, enterQueued = false;
-  let activeIndex = -1, spaceQueued = false, aWasDown = false, viewWasDown = false;
+  let deadzone = 0.15, menuWasDown = false, enterQueued = false;
+  let activeIndex = -1, aWasDown = false, viewWasDown = false;
 
   // Xbox Edge: hand the gamepad to the page instead of the browser's virtual cursor. Until the first
   // press it arrives as key events, because only those let the browser play sound.
@@ -50,35 +59,39 @@ export function createControls(canvas) {
   addEventListener('keydown', (e) => {
     // Some Xbox builds also send gamepad buttons as key events.
     if ((e.key && e.key.startsWith('Gamepad')) || (e.keyCode >= 195 && e.keyCode <= 218)) { e.preventDefault(); return; }
-    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
-    if (e.code === 'Space' && !e.repeat) spaceQueued = true;
-    if (e.code === 'KeyP' && !e.repeat) menuQueued = true;
-    if (e.code === 'Enter' && !e.repeat) enterQueued = true;
-    if (e.code === 'Backquote' && !e.repeat) state.toggleDebug = true;
-    keys[e.code] = true;
-    state.mode = 'keyboard/mouse';
+    const code = codeOf(e.code);
+    if (heard(code)) { e.preventDefault(); return; }
+    // Bound keys must not scroll, tab away or open browser menus; browser shortcuts still work.
+    if (code === 'Space' || code.startsWith('Arrow') || (!e.ctrlKey && !e.metaKey && ACTIONS.some(([id]) => binds[id] === code))) e.preventDefault();
+    if (e.repeat) return;
+    if (code === 'Enter') enterQueued = true;
+    press(code);
   });
-  addEventListener('keyup', (e) => { keys[e.code] = false; });
+  addEventListener('keyup', (e) => { keys[codeOf(e.code)] = false; });
   addEventListener('blur', () => {
     for (const k in keys) keys[k] = false;
-    mouse.left = mouse.right = spaceQueued = menuQueued = enterQueued = false;
+    for (const k in tapped) tapped[k] = false;
+    enterQueued = false;
   });
 
-  canvas.addEventListener('mousedown', (e) => {
+  addEventListener('mousedown', (e) => {
+    if (heard(`Mouse${e.button}`)) { e.preventDefault(); return; }
+    if (e.target !== canvas) return;
     e.preventDefault();
-    if (e.button === 0) mouse.left = true;
-    if (e.button === 2) mouse.right = true;
-    state.mode = 'keyboard/mouse';
+    press(`Mouse${e.button}`);
     if (document.pointerLockElement !== canvas) {
       try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* unsupported */ }
     }
   });
-  addEventListener('mouseup', (e) => {
-    if (e.button === 0) mouse.left = false;
-    if (e.button === 2) mouse.right = false;
-  });
+  addEventListener('mouseup', (e) => { keys[`Mouse${e.button}`] = false; if (e.button > 2) e.preventDefault(); });
+  addEventListener('wheel', (e) => {
+    const code = e.deltaY < 0 ? 'WheelUp' : 'WheelDown';
+    if (heard(code) || document.pointerLockElement !== canvas) return;
+    press(code);
+    keys[code] = false;   // a notch, not something held
+  }, { passive: true });
   addEventListener('mousemove', (e) => {
-    if (document.pointerLockElement !== canvas && !mouse.left && !mouse.right) return;
+    if (document.pointerLockElement !== canvas && !keys.Mouse0 && !keys.Mouse2) return;
     if (!e.movementX && !e.movementY) return;
     state.mode = 'keyboard/mouse';
     state.lookDX += e.movementX; state.lookDY += e.movementY;
@@ -134,23 +147,23 @@ export function createControls(canvas) {
     if (!lookStick.x && !lookStick.y) shape(lookStick, centred[0] ? x : 0, centred[1] ? y : 0);
   }
 
-  const axis = (pos, neg) => (keys[pos] ? 1 : 0) - (keys[neg] ? 1 : 0);
+  const axis = (pos, neg) => (held(pos) ? 1 : 0) - (held(neg) ? 1 : 0);
 
   function update() {
     const pad = readPad();
     state.pad = pad;
 
-    const x = axis('KeyD', 'KeyA');
-    const y = axis('KeyW', 'KeyS');
+    const x = axis('right', 'left');
+    const y = axis('forward', 'back');
     const len = Math.hypot(x, y) || 1;
     state.moveX = x / len; state.moveY = y / len;
     state.lookX = state.lookY = 0;
-    state.A = !!keys.Space; state.B = !!keys.KeyC; state.X = state.Y = false;
+    state.A = held('jump'); state.B = held('crouch'); state.X = state.Y = false;
     state.LB = !!keys.KeyQ; state.RB = !!keys.KeyE; state.R3 = !!keys.KeyV;
-    state.L3 = !!(keys.ShiftLeft || keys.ShiftRight);
+    state.L3 = held('sprint');
     state.dpadUp = !!keys.ArrowUp; state.dpadDown = !!keys.ArrowDown;
     state.dpadLeft = !!keys.ArrowLeft; state.dpadRight = !!keys.ArrowRight;
-    state.LT = mouse.right ? 1 : 0; state.RT = mouse.left ? 1 : 0;
+    state.LT = held('aim') ? 1 : 0; state.RT = held('fire') ? 1 : 0;
 
     let padA = false, viewDown = false, menuDown = false;
     if (pad) {
@@ -176,12 +189,11 @@ export function createControls(canvas) {
       state.LT = Math.max(state.LT, value(pad, BUTTONS.LT));
       state.RT = Math.max(state.RT, value(pad, BUTTONS.RT));
     }
-    state.jumpPressed = spaceQueued || (padA && !aWasDown);
+    state.jumpPressed = !!tapped.jump || (padA && !aWasDown);
     state.confirmPressed = enterQueued || (padA && !aWasDown);
-    spaceQueued = enterQueued = false;
+    enterQueued = false;
     aWasDown = padA;
-    state.menuPressed = menuQueued || (menuDown && !menuWasDown);
-    menuQueued = false;
+    state.menuPressed = !!tapped.menu || (menuDown && !menuWasDown);
     menuWasDown = menuDown;
 
     const now = performance.now();
@@ -191,11 +203,12 @@ export function createControls(canvas) {
       lastBTap = state.slideTap ? -Infinity : now;
     }
     bWasDown = state.B;
-    const reloadDown = state.X || !!keys.KeyR;
+    const reloadDown = state.X || held('reload');
     state.reloadPressed = reloadDown && !reloadWasDown;
-    reloadWasDown = reloadDown;
-    if (viewDown && !viewWasDown) state.toggleDebug = true;
+    reloadWasDown = state.use = reloadDown;
+    if (tapped.debug || (viewDown && !viewWasDown)) state.toggleDebug = true;
     viewWasDown = viewDown;
+    for (const id in tapped) tapped[id] = false;
   }
 
   function endFrame() { state.lookDX = state.lookDY = 0; state.toggleDebug = false; }

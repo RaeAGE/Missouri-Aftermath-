@@ -2,6 +2,7 @@
 const NAMES = [
   'ak1', 'ak2', 'ar1', 'ar2', 'bullpup1', 'bullpup2', 'smg1', 'smg2', 'shotgun1', 'shotgun2', 'sawed1', 'sniper1', 'sniper2',
   'pistol1', 'pistol2', 'revolver1', 'magout', 'magin', 'rack', 'pump', 'hit', 'head', 'wall', 'click', 'step1', 'step2', 'step3', 'step4',
+  'rotor', 'boom', 'beep', 'armed', 'defused', 'grab', 'chute',
 ];
 
 export function createSounds() {
@@ -67,6 +68,38 @@ export function createSounds() {
     if (gun.after && !distance) play(gun.after, 0.4, Math.min(0.4, 0.45 / gun.rate));
   }
 
+  // Anything out in the world: quieter and duller with distance.
+  function place(name, volume, distance, side) {
+    const near = 1 / (1 + (distance / 14) ** 1.5);
+    if (volume * near > 0.01) play(name, volume * near, 0, 1, distance > 20 ? Math.max(700, 9000 - distance * 130) : 0, side);
+  }
+
+  // The helicopter: one looping recording whose level, tone and side follow it. Zero volume ends it.
+  let rotor = null;
+  function fly(volume, side = 0) {
+    if (volume <= 0 || !clips.rotor || !audio || audio.state !== 'running') {
+      if (rotor) { rotor.source.stop(audio.currentTime + 0.3); rotor = null; }
+      return;
+    }
+    if (!rotor) {
+      const source = audio.createBufferSource(), gain = audio.createGain(), filter = audio.createBiquadFilter(), pan = audio.createStereoPanner?.();
+      source.buffer = clips.rotor.buffer;
+      source.loop = true;
+      source.loopStart = 0.5;
+      source.loopEnd = 6.5;
+      gain.gain.value = 0;
+      filter.type = 'lowpass';
+      source.connect(filter).connect(gain);
+      if (pan) gain.connect(pan).connect(out); else gain.connect(out);
+      source.start(0, 0.5);
+      rotor = { source, gain, filter, pan };
+    }
+    const now = audio.currentTime;
+    rotor.gain.gain.setTargetAtTime(volume, now, 0.08);
+    rotor.filter.frequency.setTargetAtTime(500 + volume * 9000, now, 0.08);
+    rotor.pan?.pan.setTargetAtTime(side, now, 0.08);
+  }
+
   function reload(seconds) {
     play('magout', 0.6, 0.08);
     play('magin', 0.7, seconds * 0.55);
@@ -74,7 +107,7 @@ export function createSounds() {
   }
 
   return {
-    unlock, shot, reload,
+    unlock, shot, reload, place, fly,
     blocked: () => !audio || audio.state !== 'running',
     hit(head) {
       play('hit', 0.8);

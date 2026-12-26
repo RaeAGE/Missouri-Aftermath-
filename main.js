@@ -5,7 +5,9 @@ import { createWorld } from './world.js';
 import { createEffects } from './effects.js';
 import { createHud } from './hud.js';
 import { createSettings } from './settings.js';
-import { createMatch, GOAL } from './match.js';
+import { createMatch, GOALS } from './match.js';
+import { createBomb } from './bomb.js';
+import { createBombHud } from './bombhud.js';
 import { createSounds } from './sounds.js';
 import { createMenu } from './menu.js';
 import { loading } from './materials.js';
@@ -75,7 +77,21 @@ const match = createMatch(scene, world, player, {
     pitch = 0.1;
   },
 });
-let killer = '', result = '';
+let killer = '', result = '', notice = '', noticeTime = 0;
+const say = (text, seconds) => { notice = text; noticeTime = seconds; };
+const bombHud = createBombHud(document.getElementById('bomb'));
+const bomb = match.bomb = createBomb(scene, world, match, {
+  say,
+  sound: (name, at, volume) => sounds.place(name, volume, at.distanceTo(player.group.position), side(at)),
+  boom(at) {
+    const away = at.distanceTo(player.group.position);
+    sounds.place('boom', 2.4, away * 0.35, side(at));
+    shake = Math.max(0, 9 - away * 0.09);
+    rumble = 1.1;
+  },
+  win(team) { match.win(team); if (!match.over) say(team === match.team ? 'THEIR BASE IS GONE' : 'THEY BLEW UP YOUR BASE', 5); },
+});
+let rumble = 0;
 
 const menu = createMenu(document.getElementById('menu'), {
   onMove: sounds.click,
@@ -85,17 +101,16 @@ const menu = createMenu(document.getElementById('menu'), {
     player.setUniform(team);
     player.setGun(gun);
     hud.gunName(gun.name);
-    match.start(team, false);
+    match.start(team, false, menu?.pick.mode);
     yaw = Math.PI;   // sun behind the camera
   },
-  onStart({ team }) {
-    match.start(team);
-    goalTime = 4;
+  onStart({ team, mode }) {
+    match.start(team, true, mode);
+    if (mode === 'tdm') say(`FIRST TEAM TO ${GOALS.tdm}`, 4);
     try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* needs a click first */ }
   },
 });
-let goalTime = 0;
-let testFire = false, walked = 0, enemyWalked = 0;
+let busy = false, testFire = false, walked = 0, enemyWalked = 0;
 menu.show();
 
 // Behind the main screen: the soldier takes aim, seen from the front right.
@@ -126,7 +141,7 @@ function update(dt) {
   if (menu.isOpen()) { showroom(dt); return; }
   const paused = settings.update(input, dt);
   if (menu.isOpen()) return;   // left through the settings menu
-  const game = paused || starting || player.health.hp <= 0 ? idle : input;
+  const game = paused || starting || player.health.hp <= 0 || busy ? idle : input;
   idle.mode = input.mode;
   const { look: stickX, lookY: stickY, mouse: mouseSpeed, ads, invertY } = settings.values;
   const sensitivity = 1 - aim * (1 - ads), flip = invertY ? -1 : 1;
@@ -168,7 +183,8 @@ function update(dt) {
   if (player.hasFired()) shoot(gun, cone);
 
   // Small, fast-decaying camera shake, applied after aiming so it never moves the shot.
-  shake *= Math.exp(-18 * dt);
+  rumble -= dt;
+  shake *= Math.exp(-(rumble > 0 ? 2.6 : 18) * dt);
   clock += dt;
   camera.rotateX(Math.sin(clock * 71) * shake * 0.009);
   camera.rotateY(Math.sin(clock * 53) * shake * 0.006);
@@ -177,10 +193,14 @@ function update(dt) {
   if (!paused) {   // the match, regeneration and respawn clock pause with the menu
     match.update(dt, player.getState().crouchAmount);
     player.health.update(dt);
-    goalTime -= dt;
+    busy = bomb.update(dt, input.use && !starting, camera);
+    noticeTime -= dt;
     const left = Math.ceil(match.you.down);
-    hud.banner(match.over ? result : left > 0 ? `${killer} GOT YOU. BACK IN ${left}` : goalTime > 0 ? `FIRST TEAM TO ${GOAL}` : '');
+    hud.banner(match.over ? result : left > 0 ? `${killer} GOT YOU. BACK IN ${left}` : noticeTime > 0 ? notice : '');
   }
+  bombHud.update(bomb, match, camera, canvas.clientWidth, canvas.clientHeight, input.mode === 'gamepad');
+  const { heli } = bomb, reach = heli.flying() && !paused ? heli.group.position.distanceTo(camera.position) : 999;
+  sounds.fly(Math.max(0, 0.85 / (1 + (reach / 30) ** 2) - 0.02), side(heli.group.position));
   footsteps(dt, paused);
   threats.update(dt, player.group.position, yaw);
   hud.health(player.health);
@@ -272,7 +292,7 @@ requestAnimationFrame(frame);
 
 // The arena has to be on screen before anyone can start.
 
-world.ready.then(warm).then(() => {
+Promise.all([world.ready, bomb.ready]).then(warm).then(() => {
   ready = true;
   waiting.style.opacity = 0;
   setTimeout(() => waiting.remove(), 500);

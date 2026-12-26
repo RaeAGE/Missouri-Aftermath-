@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { HELD } from './weapon.js';
 import { UNIFORMS, basis, createRig } from './rig.js';
+import { shade } from './contact.js';
 import { reach, rotateWorld, setWorldQuaternion } from './ik.js';
 
 const STRETCH = 0.1;   // how far a shoulder may slide to help a reach
@@ -34,6 +35,9 @@ export function createSoldier(weapon, look = 0) {
   // What the body is doing: the same values, eased with no sudden starts or stops.
   const pose = { ...wanted }, rate = { ...wanted }, EASED = Object.keys(EASE);
 
+  // Work done with the left hand (grabbing, planting): how far down and forward to bend, and where the hand goes.
+  const act = { drop: 0, lean: 0, reach: 0, at: new THREE.Vector3() };
+
   let rig = null, team = 'blue', phase = 0, time = 0, flinch = 0;
 
   createRig(look).then((made) => {
@@ -49,7 +53,7 @@ export function createSoldier(weapon, look = 0) {
   const low = new THREE.Vector3(), high = new THREE.Vector3(), sideways = new THREE.Vector3(1, 0, 0);
   const tilt = new THREE.Quaternion(), stance = [new THREE.Quaternion(), new THREE.Quaternion()], soles = [new THREE.Vector3(), new THREE.Vector3()], thigh = new THREE.Quaternion(), shin = new THREE.Quaternion(), palm = new THREE.Quaternion();
   const dropFrom = new THREE.Vector3(), dropTurn = new THREE.Quaternion();
-  const fingers = new THREE.Vector3(), thumb = new THREE.Vector3();
+  const frame = new THREE.Matrix4(), fingers = new THREE.Vector3(), thumb = new THREE.Vector3();
 
   function set(action, weight, at) {
     action.setEffectiveWeight(weight);
@@ -101,6 +105,8 @@ export function createSoldier(weapon, look = 0) {
   function animate(dt, near = true) {
     time += dt;
     settle(dt);
+    pose.drop = Math.max(pose.drop, act.drop);
+    pose.lean = Math.max(pose.lean, act.lean);
     if (!rig) return;
     if (rig.near.visible !== near) {
       rig.near.visible = near;
@@ -233,6 +239,30 @@ export function createSoldier(weapon, look = 0) {
     hand(bones.right, body, hold.short ? HANDGUN : gun.stock ? STOCK : gun.wing ? WING : GRIP);
     GUARD.at.set(0, hold.y - reload * 0.1, lerp(hold.z, 0.06, reload));
     hand(bones.left, body, GUARD);
+    if (act.reach > 0.01) {
+      const { upperArm, lowerArm, wrist } = bones.left;
+      thigh.copy(upperArm.quaternion);
+      shin.copy(lowerArm.quaternion);
+      palm.copy(wrist.quaternion);
+      reach(upperArm, lowerArm, wrist, act.at, pole.set(1, 0.1, -0.3).applyQuaternion(facing));
+      upperArm.quaternion.slerp(thigh, 1 - act.reach);
+      lowerArm.quaternion.slerp(shin, 1 - act.reach);
+      wrist.quaternion.slerp(palm, 1 - act.reach);
+      upperArm.updateWorldMatrix(false, true);
+    }
+  }
+
+  // Where a pack sits: between the shoulder blades, square to the shoulders and the spine. False until loaded.
+  function back(position, rotation) {
+    if (!rig) return false;
+    const { chest, head, left, right } = rig.bones;
+    chest.getWorldPosition(position);
+    ahead.subVectors(left.upperArm.getWorldPosition(v), right.upperArm.getWorldPosition(slack)).normalize();
+    high.subVectors(head.getWorldPosition(low), position).addScaledVector(ahead, -high.dot(ahead)).normalize();
+    low.crossVectors(ahead, high).normalize();
+    high.crossVectors(low, ahead);
+    rotation.setFromRotationMatrix(frame.makeBasis(ahead, high, low));
+    return true;
   }
 
   function hand(s, gun, how) {
@@ -274,17 +304,5 @@ export function createSoldier(weapon, look = 0) {
     rig?.tint.value.setHex(UNIFORMS[team]);
   }
 
-  return { group, contact, pose: wanted, animate, flash, setUniform };
-}
-
-function shade() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d'), fade = g.createRadialGradient(64, 64, 4, 64, 64, 62);
-  fade.addColorStop(0, 'rgba(0,0,0,0.72)');
-  fade.addColorStop(0.45, 'rgba(0,0,0,0.45)');
-  fade.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = fade;
-  g.fillRect(0, 0, 128, 128);
-  return new THREE.CanvasTexture(c);
+  return { group, contact, pose: wanted, animate, flash, setUniform, act, back };
 }

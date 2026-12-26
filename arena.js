@@ -24,8 +24,8 @@ export const WALLS = [];    // { skin, x, y (underside), z, w, h, d, roof? }
 export const SOLIDS = [];   // [minX, minY, minZ, maxX, maxY, maxZ]
 const solid = (x, y, z, w, h, d) => SOLIDS.push([x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2]);
 
-function put(model, x, z, { turn = 0, tilt = 0, y = 0, team = '', ghost = false } = {}) {
-  PROPS.push({ model, x, y, z, yaw: turn * Math.PI / 2 + tilt, team });
+function put(model, x, z, { turn = 0, tilt = 0, y = 0, team = '', ghost = false, site = false } = {}) {
+  PROPS.push({ model, x, y, z, yaw: turn * Math.PI / 2 + tilt, team, site: site ? (z > 0 ? 'blue' : 'red') : '' });
   if (ghost) return;
   const [w, h, d] = SIZE[model];
   solid(x, y, z, turn % 2 ? d : w, h, turn % 2 ? w : d);
@@ -165,10 +165,16 @@ pair('containerGrey', 0.2, 47, { turn: 1, y: 3.12 });
 pair('containerGrey', -20.4, 47.4, { turn: 1 }); pair('containerGrey', -14.4, 51.7);
 pair('container', 16, 47, { turn: 1, team: 'own' });
 pair('forklift', 25.4, 53.6, { tilt: 0.2 });
-pair('crate', -10.6, 56.6, { turn: 1 }); pair('box4', 11, 57.4, { turn: 1 });
+pair('crate', -10.6, 56.6, { turn: 1 }); pair('box4', 12, 57.6, { turn: 1 });
 pair('pallet', -13.6, 57.4, { ghost: true, tilt: 0.3 }); pair('container', -29.4, 53.4, { team: 'own' });
 pair('floodlight', -22.4, 58.6, { turn: 2, tilt: -0.5 }); pair('floodlight', 20, 58.6, { turn: 2, tilt: 0.4 }); pair('floodlight', -44.6, 44, { turn: 2, tilt: -0.9 });
 pair('tripod', -8.6, 45.4); pair('floodlight', -13.4, 17.6, { turn: 2, tilt: 0.6 });
+
+// ---- Bomb sites: a fuel reactor against each end wall, low cover around it, ways in on three sides.
+export const SITES = { blue: { x: 3, z: 53.6, r: 4.6 }, red: { x: 3, z: -53.6, r: 4.6 } };
+pair('reactor', 3, 57.9, { turn: 1, y: 0.12, site: true });
+pair('tank3', -0.4, 58.6, { site: true }); pair('tank3', 6.4, 58.6, { site: true }); pair('barrelA', 7.2, 57.6, { site: true }); pair('barrelB', -1.2, 57.6, { site: true });
+pair('crate', -2.8, 51, { turn: 1, tilt: 0.12, site: true }); pair('box2', 8.8, 51.6, { tilt: 0.1, site: true }); pair('sign', 3.4, 50, { tilt: 0.06, site: true });
 
 // Ramps, as steps for bullets and shoulders; feet use rampHeight(). The high end is open below, so
 // you can walk in under it; the low end, too low to stand in, is boxed in where walls.js shows it.
@@ -186,8 +192,8 @@ export function rampHeight(x, z) {
 }
 
 // Where each team starts a match, and every place anyone may come back in. match.js picks the safest.
-const START = [[-3, 54], [3.5, 53], [-8.4, 52.6], [9.4, 52], [14, 54]];
-const RETURN = [...START, [-20, 54], [-24, 51.6], [-34, 55], [-42, 54], [20, 51], [27.6, 47.6], [0, 57.5],
+const START = [[-5, 55.6], [-8.6, 52.4], [10.4, 54.6], [12.6, 51.6], [15.4, 55]];
+const RETURN = [...START, [-20, 54], [-24, 51.6], [-34, 55], [-42, 54], [20, 51], [27.6, 47.6], [-26, 57],
   [-44, 40.5], [-32, 45], [-31.6, 36.4], [-23, 41], [-15.6, 38.4], [-8, 38], [-1, 37], [6, 43.4], [11, 43], [27.8, 36], [16, 34], [22.6, 38],
   [-43.8, 27], [-31.4, 26.6], [27.6, 27], [6, 28.4], [-17.4, 27.6]];
 const face = (x, z) => ({ x, z, yaw: z > 0 ? 0 : Math.PI });
@@ -205,3 +211,6 @@ export const COVER = PROPS.filter((p) => p.y < 0.2 && SIZE[p.model][1] >= 0.9 &&
   const above = PROPS.find((q) => q.y > 0.2 && Math.hypot(q.x - p.x, q.z - p.z) < 0.5);
   return { x: p.x, z: p.z, w: turned ? d : w, d: turned ? w : d, h: above ? above.y + SIZE[above.model][1] : h };
 }).filter((c) => c.h >= 1.3).concat(TANKS.map((t) => ({ x: t.x, z: t.z, w: t.r * 1.9, d: t.r * 1.9, h: t.h })));
+
+// Where the helicopter may drop the bomb: open ground in the middle third, clear of the hall's roof and the train.
+export const DROPS = [[-15.6, 3.4], [-15, -8], [-20.8, 12.4], [-22.6, -4.6], [-4.4, 12.4], [0, -12.6], [3.4, 13.4], [8, -7.4], [2, 6.2], [-6, -11.6], [-33.6, 3], [-32.4, -13.4], [-42.6, 0], [-15.4, 18.4], [-3.6, -18.4], [7.6, 17.4]];

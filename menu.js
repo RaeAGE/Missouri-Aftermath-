@@ -3,6 +3,7 @@ import { GUNS, KINDS } from './guns.js';
 
 const KEY = 'missouri-aftermath-loadout';
 const TEAMS = [['blue', 'BLUE'], ['red', 'RED']];
+const MODES = [['bomb', 'BOMB'], ['tdm', 'TEAM DEATHMATCH']];
 const ORDER = Object.keys(KINDS), TOP = 60;   // metres across the damage chart
 const REPEAT_DELAY = 0.35, REPEAT = 0.12;
 const metres = (v) => `${v} m`, degrees = (v) => `${v.toFixed(1)}°`;
@@ -21,10 +22,11 @@ const STATS = [
 ];
 
 export function createMenu(root, { onChange, onStart, onTest, onMove }) {
-  const pick = { team: 'blue', gun: GUNS[5] };
+  const pick = { team: 'blue', gun: GUNS[5], mode: 'bomb' };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY)) || {};
     if (TEAMS.some(([id]) => id === saved.team)) pick.team = saved.team;
+    if (MODES.some(([id]) => id === saved.mode)) pick.mode = saved.mode;
     pick.gun = GUNS.find((g) => g.model === saved.gun) || pick.gun;
   } catch { /* storage blocked or corrupt: keep defaults */ }
 
@@ -69,6 +71,8 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
     <p><span>0 m</span><span>20 m</span><span>40 m</span><span>60 m</span></p>`;
   const area = chart.querySelector('.area'), curve = chart.querySelector('.line'), shots = chart.querySelector('small');
 
+  const modeRow = row('modes');
+  const modes = MODES.map(([id, label]) => button(modeRow, '', label, () => { row0(3); choose(pick.team, pick.gun, id); }));
   const startRow = row('start');
   button(startRow, '', 'START', () => start());
   add(root, 'div', 'menu-help', 'D-Pad or left stick: choose · LB / RB: gun type · X: test fire · A: start  (keys: arrows, Q / E, R, Enter)');
@@ -82,6 +86,7 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
   function render() {
     const { gun, team } = pick;
     rows.forEach((el, i) => el.classList.toggle('selected', i === selected));
+    MODES.forEach(([id], i) => modes[i].classList.toggle('on', id === pick.mode));
     TEAMS.forEach(([id], i) => teams[i].classList.toggle('on', id === team));
     ORDER.forEach((kind, i) => kinds[i].classList.toggle('on', kind === gun.kind));
     GUNS.forEach((g, i) => {
@@ -100,13 +105,14 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
     shots.textContent = need === far ? `${need} body ${need > 1 ? 'shots' : 'shot'} to win` : `${need} body ${need > 1 ? 'shots' : 'shot'} close, ${far} far`;
   }
 
-  function choose(team, gun) {
-    const changed = team !== pick.team || gun !== pick.gun;
+  function choose(team, gun, mode = pick.mode) {
+    const changed = team !== pick.team || gun !== pick.gun || mode !== pick.mode;
+    pick.mode = mode;
     pick.team = team;
     pick.gun = gun;
     render();
     if (!changed) return;
-    try { localStorage.setItem(KEY, JSON.stringify({ team, gun: gun.model })); } catch { /* not saved */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ team, gun: gun.model, mode })); } catch { /* not saved */ }
     onMove?.();
     onChange(pick);
   }
@@ -154,6 +160,7 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
       if (selected === 0) choose(pick.team === 'blue' ? 'red' : 'blue', pick.gun);
       else if (selected === 1) nextKind(by);
       else if (selected === 2) choose(pick.team, cycle(siblings(), pick.gun, by));
+      else if (selected === 3) choose(pick.team, pick.gun, pick.mode === 'bomb' ? 'tdm' : 'bomb');
     }
     const side = input.LB || input.RB;
     if (side && !sideHeld) nextKind(input.RB ? 1 : -1);

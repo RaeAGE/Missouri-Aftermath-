@@ -221,6 +221,6 @@ export function createPlayer({ collide } = {}) {
 
   return {
     group, update, reset, health, getState: () => state, muzzle: weapon.muzzle, ammo: weapon.ammo,
-    hasFired: () => fired, setGun: weapon.setGun, setUniform: model.setUniform,
+    hasFired: () => fired, setGun: weapon.setGun, setUniform: model.setUniform, soldier: model,
   };
 }

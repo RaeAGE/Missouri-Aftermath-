@@ -1,11 +1,12 @@
 // A bot's decisions and movement: patrol, gunfight, peek, fall back to heal and push.
 import * as THREE from 'three';
 import { DECK, HALF_Z, LANES } from './arena.js';
+import { createLegs } from './legs.js';
 
 export const PATROL = 0, ENGAGE = 1, COVER = 2, DOWN = 3, PUSH = 4;
 const THINK = 0.1, SIGHT = 80, REACTION = 0.22, MEMORY = 1.2, GRACE = 0.4;
 // Matched to the player: walk and strafe 5.5, sprint 9.
-const RUN = 8, SPRINT = 9, STRAFE = 5.5, SLIDE = 13, ACCEL = 14, FALL = 30;
+const RUN = 8, SPRINT = 9, STRAFE = 5.5, SLIDE = 13;
 
 const between = (a, b) => a + Math.random() * (b - a);
 
@@ -13,83 +14,22 @@ const between = (a, b) => a + Math.random() * (b - a);
 export function createBrain(world, health, nav, cover, side) {
   const eye = new THREE.Vector3(), dir = new THREE.Vector3(), normal = new THREE.Vector3();
   const seen = new THREE.Vector3();
-  const path = new Int16Array(nav.nodes.length);
-  const hide = { x: 0, z: 0 }, peek = { x: 0, z: 0 }, goal = { x: 0, z: 0, y: 0 };
-  let count = 0, step = 0, lane = 0, think = 0, grace = 0;
+  const hide = { x: 0, z: 0 }, peek = { x: 0, z: 0 };
+  let lane = 0, think = 0, grace = 0;
   let lost = 0, strafeTime = 0, halt = 0, dipTime = 0, coverTime = 0, coverWait = 0, moveWait = 0;
   let peeking = 0, peekStep = 0, peekOut = false, quiet = 0, pushWait = 0, lastHp = health.maxHp;
-  let stuckTime = 0, stuckX = 0, stuckZ = 0, turn = 1, flankLeg = 0;
-  let vx = 0, vz = 0, vy = 0, moved = false, scraped = false, slideTime = 0, opening = true;
+  let flankLeg = 0, slideTime = 0, opening = true;
+  // What the team wants of this bot (see squad.js). urgent: do not stop to fight. hold: stay still, hands busy.
+  const task = { on: false, x: 0, z: 0, y: 0, urgent: false, hold: false, near: 1 };
 
   // What bots.js reads each frame.
   const out = { state: PATROL, sees: false, face: 0, speed: 0, crouch: false, shots: 0, wait: 0, strafe: 1 };
+  const legs = createLegs(world, nav, out), { goTo, move, follow } = legs;
 
   function sight(from, x, y, z) {
     dir.set(x, y, z).sub(from);
     const distance = dir.length();
     return world.raycast(from, dir.normalize(), distance, normal) >= distance;
-  }
-
-  // Route to a point: along the nodes, then straight to the spot itself.
-  function goTo(pos, x, z, y = 0) {
-    goal.x = x;
-    goal.z = z;
-    goal.y = y;
-    count = Math.abs(pos.y - y) < 0.3 && nav.walkable(pos.x, pos.z, x, z, y) ? 0 : nav.route(pos.x, pos.z, pos.y, nav.nearest(x, z, y), path);
-    step = 0;
-    stuckTime = 0;
-  }
-
-  // Accelerates towards a point. Running into cover slides along its face instead.
-  function move(pos, x, z, dt, speed) {
-    const dx = x - pos.x, dz = z - pos.z, length = Math.hypot(dx, dz);
-    if (length < 0.2) return false;
-    const ux = dx / length, uz = dz / length, top = Math.min(speed, length * 9 + 1);
-    const k = 1 - Math.exp(-ACCEL * dt), fromX = pos.x, fromZ = pos.z;
-    vx += (ux * top - vx) * k;
-    vz += (uz * top - vz) * k;
-    const stride = Math.hypot(vx, vz) * dt;
-    const wantX = pos.x + vx * dt, wantZ = pos.z + vz * dt;
-    moved = true;
-    pos.x = wantX;
-    pos.z = wantZ;
-    world.collide(pos);
-    const nx = pos.x - wantX, nz = pos.z - wantZ, push = Math.hypot(nx, nz);
-    scraped = push > stride * 0.3;
-    if (scraped) {
-      const along = -nz * ux + nx * uz;
-      const way = Math.abs(along) > push * 0.15 ? Math.sign(along) : turn;
-      pos.x += -nz / push * way * stride;
-      pos.z += nx / push * way * stride;
-      world.collide(pos);
-    }
-    if (dt > 0) {
-      vx = (pos.x - fromX) / dt;
-      vz = (pos.z - fromZ) / dt;
-      const over = Math.hypot(vx, vz) / speed;   // being pushed off cover adds no speed
-      if (over > 1) { vx /= over; vz /= over; }
-    }
-    out.speed = Math.hypot(vx, vz);
-    return true;
-  }
-
-  // Walks the current route; returns false once the goal is reached.
-  function follow(pos, dt, speed) {
-    let x = goal.x, z = goal.z;
-    if (step < count) {
-      const node = nav.nodes[path[step]];
-      if (Math.hypot(node.x - pos.x, node.z - pos.z) < 0.6) step++;
-      else { x = node.x; z = node.z; }
-    }
-    if (!move(pos, x, z, dt, speed)) return step < count;
-    out.face = Math.atan2(x - pos.x, z - pos.z);
-    if ((stuckTime += dt) > 0.7) {   // barely moved: switch sides and plan again
-      if (Math.hypot(pos.x - stuckX, pos.z - stuckZ) < 0.5) { turn = -turn; goTo(pos, goal.x, goal.z, goal.y); }
-      stuckX = pos.x;
-      stuckZ = pos.z;
-      stuckTime = 0;
-    }
-    return true;
   }
 
   // Heads for a path node near this part of a lane. The middle lane sometimes means the deck above it.
@@ -107,6 +47,14 @@ export function createBrain(world, health, nav, cover, side) {
 
   // Up the lane to its choke point first, then on towards the enemy, now and then by another lane.
   function patrol(pos, player) {
+    if (task.on) {
+      if (Math.hypot(task.x - pos.x, task.z - pos.z) > task.near + 0.4 || Math.abs(task.y - pos.y) > 1.5) goTo(pos, task.x, task.z, task.y);
+      else {   // there: keep watch, mostly towards the enemy
+        out.crouch = quiet > 3;
+        if ((dipTime -= THINK) <= 0) { dipTime = between(0.8, 2.2); out.face = Math.atan2(player.x - pos.x, player.z - pos.z) + between(-1.1, 1.1); }
+      }
+      return;
+    }
     if (opening) { opening = false; advance(pos, side * between(5, 11)); return; }
     if (Math.random() < 0.35) lane = (Math.random() * LANES.length) | 0;
     advance(pos, THREE.MathUtils.clamp(player.z + between(-9, 9), -HALF_Z + 18, HALF_Z - 18));
@@ -158,6 +106,13 @@ export function createBrain(world, health, nav, cover, side) {
     pushWait -= THINK;
     const weak = foe.hp > 0 && foe.hp < 40;
     const healing = !out.sees && lost > 0.8 && foe.hp < 75;
+    if (task.hold) { out.state = PATROL; return; }
+    if (task.urgent) {   // fights only what is close or already hitting it, then gets back to the job
+      const threat = (out.sees && distance < 15) || (health.timeSinceDamage < 0.5 && out.sees);
+      if (out.state === ENGAGE ? lost > 0.4 : out.state !== PATROL) { out.state = PATROL; goTo(pos, task.x, task.z, task.y); }
+      else if (out.state === PATROL && grace <= 0 && threat) { seen.copy(player); engage(REACTION); }
+      return;
+    }
     const dry = ammo.reloading || ammo.mag <= ammo.size * 0.25;
 
     if (out.state !== COVER && !(weak && health.hp > 35) &&
@@ -172,7 +127,8 @@ export function createBrain(world, health, nav, cover, side) {
     } else if (out.state === ENGAGE) {
       if (pushWait <= 0 && health.hp > 55 && (healing || (weak && !out.sees) || (quiet > 5 && distance > 9))) push(pos);
       else if (lost > MEMORY) {
-        push(pos);   // hunt them down a side lane, never straight at them
+        if (task.on && Math.random() < 0.6) { out.state = PATROL; goTo(pos, task.x, task.z, task.y); }
+        else push(pos);   // hunt them down a side lane, never straight at them
       } else if (peeking <= 0 && distance > 7 && Math.random() < 0.05 && cover.find(pos, player, 4.5)) {
         hide.x = cover.out.x;
         hide.z = cover.out.z;
@@ -185,7 +141,7 @@ export function createBrain(world, health, nav, cover, side) {
     } else if (out.state === PUSH) {
       if (out.sees && (distance < 16 || !flankLeg)) engage(REACTION);
     } else if (coverTime > 0.6) {
-      const arrived = step >= count && Math.hypot(hide.x - pos.x, hide.z - pos.z) < 0.6;
+      const arrived = legs.lastLeg() && Math.hypot(hide.x - pos.x, hide.z - pos.z) < 0.6;
       if (out.sees && distance < 8) { coverWait = 3; engage(REACTION); }
       else if (out.sees && arrived && moveWait <= 0) takeCover(pos, player, hide.x, hide.z);   // flanked
       else if (!ammo.reloading && (arrived || coverTime > 4) && (health.hp >= 76 || weak || coverTime > 14)) {
@@ -234,18 +190,20 @@ export function createBrain(world, health, nav, cover, side) {
     const speed = out.crouch ? STRAFE * 0.55 : STRAFE;
     const close = length < 4.5 ? -0.7 : foe.hp < 40 && length > 6 ? 1.1 : length > 15 ? 0.6 : 0;
     const x = pos.x, z = pos.z;
-    scraped = false;
+    legs.scraped = false;
     move(pos, x + (-pz * out.strafe + px * close) / length * 2, z + (px * out.strafe + pz * close) / length * 2, dt, speed);
-    if (scraped) {   // hit cover: go the other way
+    if (legs.scraped) {   // hit cover: go the other way
       out.strafe = -out.strafe;
       strafeTime = between(0.3, 0.6);
     }
   }
 
+  const at = new THREE.Vector3();   // where the bot was last
   function update(dt, pos, player, chest, ammo, foe) {
+    at.copy(pos);
     grace -= dt;
     out.speed = 0;
-    moved = false;
+    legs.moved = false;
     if ((think -= dt) <= 0) {
       think += THINK;
       decide(pos, player, chest, ammo, foe);
@@ -254,7 +212,7 @@ export function createBrain(world, health, nav, cover, side) {
     else if (out.state === COVER) {
       coverTime += dt;
       // Hurt and nearly there: slide the last stretch.
-      const sliding = health.hp < 76 && step >= count && Math.hypot(hide.x - pos.x, hide.z - pos.z) < 3.5;
+      const sliding = health.hp < 76 && legs.lastLeg() && Math.hypot(hide.x - pos.x, hide.z - pos.z) < 3.5;
       const running = follow(pos, dt, sliding ? SLIDE : SPRINT);
       out.crouch = sliding || !running;
       if (!running) out.face = Math.atan2(player.x - pos.x, player.z - pos.z);
@@ -264,31 +222,39 @@ export function createBrain(world, health, nav, cover, side) {
         if (flankLeg) { flankLeg = 0; goTo(pos, seen.x, seen.z, seen.y > DECK.top / 2 ? DECK.top : 0); }
         else out.state = PATROL;
       }
-    } else {
-      out.crouch = false;
-      if (grace <= 0 && !follow(pos, dt, RUN)) patrol(pos, player);
+    } else if (task.hold) out.crouch = true;
+    else {
+      if (grace <= 0 && !follow(pos, dt, task.urgent ? SPRINT : RUN)) patrol(pos, player);
+      if (legs.moved) out.crouch = false;
     }
-    if (!moved) vx = vz = 0;
-    // Floors: stick to ramps, fall off edges.
-    const floor = world.collide(pos);
-    if (pos.y > floor + 0.4) { vy -= FALL * dt; pos.y = Math.max(floor, pos.y + vy * dt); }
-    else { pos.y = floor; vy = 0; }
+    legs.settle(pos, dt);
   }
 
-  // Back at a spawn point, bound for one of the three lanes.
+  // Back at a spawn point, bound for one of the lanes.
   function reset(x, z, startLane) {
+    at.set(x, 0, z);
     Object.assign(out, { state: PATROL, sees: false, face: side > 0 ? Math.PI : 0, speed: 0, crouch: false, shots: 0, wait: 0 });
-    count = step = 0;
-    goal.x = x;
-    goal.z = z;
-    goal.y = 0;
+    legs.reset(x, z);
+    task.on = task.urgent = task.hold = false;
     lane = startLane;
     grace = GRACE;
-    think = lost = strafeTime = halt = dipTime = coverTime = coverWait = moveWait = peeking = quiet = stuckTime = 0;
+    think = lost = strafeTime = halt = dipTime = coverTime = coverWait = moveWait = peeking = quiet = 0;
     pushWait = 4;
-    vx = vz = vy = slideTime = 0;
+    slideTime = 0;
     opening = true;
     lastHp = health.maxHp;
+  }
+
+  // Sets the job, or clears it with no arguments. Bots already on their way only turn if it has moved.
+  function assign(x, z, y = 0, urgent = false, hold = false, near = 1) {
+    const had = task.on;
+    task.on = x !== undefined;
+    task.urgent = task.on && urgent;
+    task.hold = task.on && hold;
+    if (!task.on) return;
+    Object.assign(task, { x, z, y, near });
+    opening = false;
+    if (out.state === PATROL && !hold && (!had || Math.hypot(legs.goal.x - x, legs.goal.z - z) > 1.6 || Math.abs(legs.goal.y - y) > 1)) goTo(at, x, z, y);
   }
 
   // A new enemy to look at.
@@ -296,5 +262,5 @@ export function createBrain(world, health, nav, cover, side) {
     Object.assign(out, { sees: false, shots: 0, wait: Math.max(out.wait, REACTION) });
   }
 
-  return { out, update, reset, retarget, burstPause: () => between(0.3, 0.65) };
+  return { out, update, reset, retarget, assign, burstPause: () => between(0.3, 0.65) };
 }

@@ -1,4 +1,5 @@
 // Settings menu: D-pad / arrows to select and adjust, saved to localStorage.
+import { createKeyMenu } from './keymenu.js';
 import { DETECTED, MODES, setQuality } from './quality.js';
 
 const KEY = 'missouri-aftermath-settings';
@@ -12,6 +13,7 @@ const ROWS = [
   { key: 'deadzone', name: 'Radial Deadzone', min: 0.05, max: 0.4, step: 0.01, format: (v) => `${Math.round(v * 100)}%` },
   { key: 'mouse', name: 'Mouse Sensitivity', min: 0.2, max: 3, step: 0.1, format: times },
   { key: 'invertY', name: 'Invert Y', min: 0, max: 1, step: 1, format: (v) => (v ? 'On' : 'Off') },
+  ...(/Xbox|iPhone|iPad|Android/i.test(navigator.userAgent) ? [] : [{ name: 'Keyboard & Mouse Keys', keys: true }]),
   { name: 'Reset to Defaults' },
   { name: 'Change Color / Gun', leave: true },
 ];
@@ -41,6 +43,7 @@ export function createSettings(root, onChange, onLeave) {
   });
   add(root, 'settings-help', 'D-Pad select / adjust · A reset · B or Menu close (keys: arrows, Enter, P) · Graphics changes when you close this');
 
+  const keyMenu = createKeyMenu(root);
   let open = false, waitRelease = false, selected = 0, held = 0, wait = 0;
 
   function render() {
@@ -60,6 +63,7 @@ export function createSettings(root, onChange, onLeave) {
   function close() {
     open = false;
     root.classList.remove('open');
+    keyMenu.close();
     setQuality(values.graphics);
   }
 
@@ -68,7 +72,7 @@ export function createSettings(root, onChange, onLeave) {
     if (input.menuPressed) {
       if (open) close();
       else { open = true; root.classList.add('open'); document.exitPointerLock?.(); held = 0; render(); }
-    } else if (open && input.B) {
+    } else if (open && !keyMenu.isOpen() && input.B) {
       close();
     }
     if (open) waitRelease = true;
@@ -81,6 +85,7 @@ export function createSettings(root, onChange, onLeave) {
     if (dir !== held) { held = dir; wait = REPEAT_DELAY; step = dir; }
     else if (dir && (wait -= dt) <= 0) { wait = REPEAT; step = dir; }
 
+    if (keyMenu.isOpen()) { keyMenu.update(step, input.confirmPressed, input.pad && input.B); return true; }
     const row = ROWS[selected];
     if (step === 1 || step === 2) {
       selected = (selected + (step === 1 ? ROWS.length - 1 : 1)) % ROWS.length;
@@ -89,7 +94,8 @@ export function createSettings(root, onChange, onLeave) {
       const next = clamp(row, values[row.key] + (step === 4 ? row.step : -row.step));
       if (next !== values[row.key]) { values[row.key] = next; changed(); }
     }
-    if (input.confirmPressed && ROWS[selected].leave) {
+    if (input.confirmPressed && row.keys) keyMenu.show();
+    else if (input.confirmPressed && row.leave) {
       close();
       waitRelease = false;
       onLeave();

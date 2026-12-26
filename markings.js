@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAP } from './arena.js';
+import { MAP, SITES } from './arena.js';
 
 // Painted lines, arrows, hazard boxes and tyre marks, worn away in places. One texture for the yard.
 export function createMarkings(anisotropy, detail = 32) {
@@ -50,7 +50,13 @@ export function createMarkings(anisotropy, detail = 32) {
     g.setLineDash([2, 1.4]); line(white, 0.16, [-19, s * 5.6], [-19, s * 44]); g.setLineDash([]);
     line(team, 0.3, [-45, s * 49.8], [-24.6, s * 49.8]); line(team, 0.3, [-11, s * 49.8], [29.6, s * 49.8]);
     line(team, 0.12, [-45, s * 50.3], [-24.6, s * 50.3]); line(team, 0.12, [-11, s * 50.3], [29.6, s * 50.3]);
-    word(name, 0, s * 54.4, s > 0 ? 0 : Math.PI, 5.4, team);
+    word(name, 17, s * 57, s > 0 ? 0 : Math.PI, 3.4, team);
+    // The bomb site: a ringed circle with a cross.
+    const { x, z, r } = SITES[s > 0 ? 'blue' : 'red'];
+    for (const [radius, width, colour] of [[r, 0.42, '#d8a21c'], [r - 0.5, 0.12, white]]) {
+      g.globalAlpha = 1; g.strokeStyle = colour; g.lineWidth = width; g.beginPath(); g.arc(x, z, radius, 0, 7); g.stroke();
+    }
+    line('#d8a21c', 0.5, [x - 1.5, z - 1.5], [x + 1.5, z + 1.5]); line('#d8a21c', 0.5, [x + 1.5, z - 1.5], [x - 1.5, z + 1.5]);
     word('R1', -19.4, s * 28.6, s > 0 ? 0 : Math.PI, 2.6, white); word('M2', -7.4, s * 27, s > 0 ? 0 : Math.PI, 2.4, white); word('G3', 24.8, s * 29.4, s > 0 ? 0 : Math.PI, 2.6, white);
     arrow(-16.4, s * 25, s, white); arrow(6.4, s * 16, s, white); arrow(-5.6, s * 13.6, s, yellow); arrow(20, s * 19.4, s, white);
     hazard(19.95, s * 18.1, 4.8, 1.4); hazard(9.9, s * 12.2, 1.3, 3.3);
