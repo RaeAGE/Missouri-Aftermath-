@@ -1,5 +1,5 @@
 // Bomb mode. A helicopter drops the bomb, either team grabs it and plants it at the other's base. Once planted
-// it blows after FUSE seconds unless it is defused, and whoever defuses it has it. Three explosions win.
+// it blows after FUSE seconds unless it is defused, and a defused bomb stays where it is for anyone to grab. Three explosions win.
 import * as THREE from 'three';
 import { DROPS, SITES } from './arena.js';
 import { createBackpack, SWING } from './backpack.js';
@@ -16,7 +16,8 @@ export function createBomb(scene, world, match, on) {
   const heli = createHelicopter(scene), pack = createBackpack(scene), fire = createExplosion(scene), squad = createSquad(world, match);
   const at = pack.bag.position, seenAt = new THREE.Vector3(), eye = new THREE.Vector3();
   const bomb = { phase: 'off', carrier: null, owner: null, worker: null, busy: false, progress: 0, left: 0, at, seenAt, pings: 0, site: null, ready: Promise.all([heli.ready, pack.ready]), start, stop, update, downed, canWork, heli };
-  let time = 0, grab = -1, orders = 0, ping = 0, blink = 0, lastDrop = -1, dust = 0, usedBy = null;
+  let time = 0, grab = -1, orders = 0, ping = 0, blink = 0, lastDrop = -1, dust = 0, usedBy = null, defuser = null, rest = 0;
+  const stoodAt = new THREE.Vector3();
 
   const soldier = (f) => (f.bot ? f.bot.soldier : match.player.soldier);
   const floorAt = (x, z, y) => world.collide(eye.set(x, y, z));
@@ -39,6 +40,8 @@ export function createBomb(scene, world, match, on) {
     if (bomb.worker) pack.rise(soldier(bomb.worker));
     Object.assign(bomb, { phase: 'off', carrier: null, owner: null, worker: null, busy: false, progress: 0, left: 0, site: null });
     grab = -1;
+    defuser = null;
+    rest = 0;
     heli.stop(); pack.hide(); fire.clear(); pack.show(null, false);
     world.burn('', false);
     for (const team of ['blue', 'red']) for (const f of match.everyone[team]) f.bot?.assign();
@@ -105,11 +108,16 @@ export function createBomb(scene, world, match, on) {
       on.sound('armed', at, 1);
       on.say(team === match.you.team ? 'BOMB PLANTED. DEFEND IT' : 'THEY PLANTED THE BOMB. DEFUSE IT', 3.5);
     } else {
+      // It stays exactly where it was planted until someone picks it up; whoever defused it has to move first.
       release();
       pack.show(null, false);
+      pack.lie(at.x, at.y, at.z, pack.bag.rotation.y);
+      Object.assign(bomb, { phase: 'loose', owner: null, site: null, left: 0 });
+      defuser = f;
+      stoodAt.copy(f.position);
+      rest = 1;
       on.sound('defused', at, 1);
-      take(f);
-      on.say(f === match.you ? 'DEFUSED. NOW TAKE IT TO THEIR BASE' : `${f.name.toUpperCase()} DEFUSED THE BOMB`, 3.5);
+      on.say(f === match.you ? 'DEFUSED. PICK IT UP AND TAKE IT TO THEIR BASE' : `${f.name.toUpperCase()} DEFUSED THE BOMB. GRAB IT`, 3.5);
     }
   }
 
@@ -149,11 +157,13 @@ export function createBomb(scene, world, match, on) {
 
     if ((orders -= dt) <= 0) { orders = 0.35; squad.direct(bomb); }
 
-    if (bomb.phase === 'loose' && pack.state.mode === 'still') {
+    if (defuser && defuser.position.distanceToSquared(stoodAt) > 0.04) defuser = null;
+    rest -= dt;
+    if (bomb.phase === 'loose' && pack.state.mode === 'still' && rest <= 0) {
       let best = null, nearest = REACH;
       for (const team of ['blue', 'red']) for (const f of match.everyone[team]) {
         const d = Math.hypot(f.position.x - at.x, f.position.z - at.z);
-        if (f.health.hp > 0 && d < nearest && Math.abs(f.position.y - at.y) < 1.4) { nearest = d; best = f; }
+        if (f !== defuser && f.health.hp > 0 && d < nearest && Math.abs(f.position.y - at.y) < 1.4) { nearest = d; best = f; }
       }
       if (best) take(best);
     }
