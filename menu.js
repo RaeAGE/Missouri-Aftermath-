@@ -83,7 +83,7 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
   button(startRow, '', 'START', () => start());
   add(root, 'div', 'menu-help', 'D-Pad or left stick: choose · LB / RB: gun type · X: test fire · A: start  (keys: arrows, Q / E, R, Enter)');
 
-  let open = false, blocked = false, selected = 0, held = 0, wait = 0, sideHeld = false;
+  let open = false, blocked = false, selected = 0, held = 0, wait = 0, sideHeld = false, shownAt = -1e4;
   const firstOf = (kind) => GUNS.find((g) => g.kind === kind);
   const siblings = () => GUNS.filter((g) => g.kind === pick.gun.kind);
 
@@ -128,6 +128,7 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
 
   function show() {
     open = blocked = true;
+    shownAt = performance.now();
     held = 5;   // ignore whatever is already pressed
     root.classList.add('open');
     document.body.classList.add('in-menu');
@@ -137,6 +138,7 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
   }
 
   function start() {
+    if (performance.now() - shownAt < 700) return;   // a jump or shot as the match ended is not a start
     open = false;
     root.classList.remove('open');
     document.body.classList.remove('in-menu');

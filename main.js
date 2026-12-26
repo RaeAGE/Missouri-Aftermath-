@@ -69,7 +69,7 @@ const match = createMatch(scene, world, player, {
   playerDown(by) { killer = by.name; },
   kill: (by, victim, gun, head) => { if (!menu.isOpen()) hud.feed(by, victim, gun, head); },
   score: (score, { team }) => hud.score(score[team], score[team === 'blue' ? 'red' : 'blue']),
-  over(team) { result = team === match.team ? 'VICTORY' : 'DEFEAT'; },
+  over(team) { result = `${team === match.team ? 'VICTORY' : 'DEFEAT'} ${match.score[match.team]}-${match.score[match.team === 'blue' ? 'red' : 'blue']}`; },
   restart(spot) {
     threats.clear();
     player.reset(spot.x, spot.z, spot.yaw + Math.PI);
@@ -192,11 +192,12 @@ function update(dt) {
   effects.update(dt);
   if (!paused) {   // the match, regeneration and respawn clock pause with the menu
     match.update(dt, player.getState().crouchAmount);
+    if (match.over && match.wait <= 0) { sounds.fly(0, 0); menu.show(); return; }   // the match is done
     player.health.update(dt);
     busy = bomb.update(dt, input.use && !starting, camera);
     noticeTime -= dt;
     const left = Math.ceil(match.you.down);
-    hud.banner(match.over ? result : left > 0 ? `${killer} GOT YOU. BACK IN ${left}` : noticeTime > 0 ? notice : '');
+    hud.banner(match.over ? `${result}. MAIN MENU IN ${Math.ceil(match.wait)}` : left > 0 ? `${killer} GOT YOU. BACK IN ${left}` : noticeTime > 0 ? notice : '');
   }
   bombHud.update(bomb, match, camera, canvas.clientWidth, canvas.clientHeight, input.mode === 'gamepad');
   const { heli } = bomb, reach = heli.flying() && !paused ? heli.group.position.distanceTo(camera.position) : 999;

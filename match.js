@@ -222,7 +222,7 @@ export function createMatch(scene, world, player, on) {
     frame++;
     clock += dt;
     you.crouch = crouch;
-    if (match.over && (match.wait -= dt) <= 0) start(match.team);
+    if (match.over) match.wait -= dt;   // main.js goes back to the main screen when it runs out
     let mark = 0;
     for (const team of ['blue', 'red']) for (let i = 0; i < everyone[team].length; i++) {
       const f = everyone[team][i];

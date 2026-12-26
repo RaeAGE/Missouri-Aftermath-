@@ -1,5 +1,5 @@
 // Bomb mode. A helicopter drops the bomb, either team grabs it and plants it at the other's base. Once planted
-// it blows after FUSE seconds unless it is defused, and a defused bomb stays where it is for anyone to grab. Three explosions win.
+// it blows after FUSE seconds (held while someone works on it) unless it is defused, and a defused bomb stays where it is for anyone to grab. Three explosions win.
 import * as THREE from 'three';
 import { DROPS, SITES } from './arena.js';
 import { createBackpack, SWING } from './backpack.js';
@@ -194,7 +194,7 @@ export function createBomb(scene, world, match, on) {
     if (!worked && bomb.worker) release();
 
     if (bomb.phase === 'planted') {
-      bomb.left -= dt;
+      if (!bomb.worker) bomb.left -= dt;   // the fuse holds while someone is defusing
       const gap = 0.12 + 0.88 * Math.max(0, bomb.left / FUSE);
       if ((blink -= dt) <= 0) { blink = gap; on.sound('beep', at, 0.8); }
       pack.show(bomb.left, blink > gap - 0.1);
