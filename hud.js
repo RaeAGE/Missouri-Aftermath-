@@ -1,4 +1,5 @@
 // On-screen readouts: health, hit flash and marker, ammo, team score, kill feed and the debug panel.
+import { quality } from './quality.js';
 const $ = (id) => document.getElementById(id);
 
 export function createHud({ onReload } = {}) {
@@ -107,7 +108,7 @@ export function createHud({ onReload } = {}) {
     frames++;
     for (let i = 0; i < SHOWN.length; i++) if (input[SHOWN[i]]) seen |= 1 << i;
     if (now - hudTime < 250) return;
-    fpsEl.textContent = `FPS ${Math.round((frames * 1000) / (now - hudTime))}`;
+    fpsEl.textContent = `FPS ${Math.round((frames * 1000) / (now - hudTime))} · ${quality.name}`;
     inputEl.textContent = `Input: ${input.mode}`;
     const names = SHOWN.filter((_, i) => seen & (1 << i)).join(' ').replace(/dpad/g, 'D-');
     seen = 0;

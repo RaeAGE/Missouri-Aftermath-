@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { HALF_Z, HALL, DECK, RAMP, RAMP_OPEN, TANKS, WALLS, X0, X1, rampHeight } from './arena.js';
 import { material } from './materials.js';
+import { furnish } from './train.js';
 
 export function createWalls(root) {
   // ---- Walls and trim: boxes with textures in metres, merged per material.
@@ -102,6 +103,8 @@ export function createWalls(root) {
   for (const s of [1, -1]) for (const z of [3, 9, 15]) for (const x of [14.4, 20, 25.6]) strip('Warm', x, HALL.h - 0.62, s * z, 0.14, 0.1, 2.6);
   for (const s of [1, -1]) strip('Warm', 20, 4.45, s * 0.24, 8.8, 0.08, 0.06);
   for (const x of [14.15, 25.75]) for (const s of [1, -1]) strip('Warm', x, 2.94, s * 0.24, 2.1, 0.07, 0.05);
+
+  furnish(block);
 
   for (const [skin, s] of sheets) {
     const g = new THREE.BufferGeometry();

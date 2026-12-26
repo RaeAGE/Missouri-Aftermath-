@@ -1,4 +1,5 @@
 // Team deathmatch, five a side: who fights whom, damage between fighters, respawns and the score.
+import { quality } from './quality.js';
 import * as THREE from 'three';
 import { createBot } from './bots.js';
 import { createNav } from './nav.js';
@@ -205,7 +206,7 @@ export function createMatch(scene, world, player, on) {
       if (!f.foe) continue;
       const away = Math.hypot(f.position.x - you.position.x, f.position.z - you.position.z);
       shooter = f;
-      f.bot.update(dt, f.foe, botShot, away < 22 || (frame + f.slot) % (away < 45 ? 2 : 3) === 0, away < 24);
+      f.bot.update(dt, f.foe, botShot, away < Math.max(22, quality.soldier) || (frame + f.slot) % (away < 45 ? 2 : 3) === 0, away < quality.soldier);
       if (f.health.hp > 0) spread(f);
       if (team !== you.team) continue;
       const m = markers[mark++];

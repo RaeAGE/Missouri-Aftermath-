@@ -1,9 +1,13 @@
 // Settings menu: D-pad / arrows to select and adjust, saved to localStorage.
+import { DETECTED, MODES, setQuality } from './quality.js';
+
 const KEY = 'missouri-aftermath-settings';
-const DEFAULTS = { look: 1, ads: 0.55, deadzone: 0.15, mouse: 1, invertY: 0 };
+const DEFAULTS = { graphics: DETECTED, look: 1, lookY: 1, ads: 0.55, deadzone: 0.15, mouse: 1, invertY: 0 };
 const times = (v) => `${v.toFixed(2)}×`;
 const ROWS = [
-  { key: 'look', name: 'Look Sensitivity', min: 0.3, max: 2.5, step: 0.1, format: times },
+  { key: 'graphics', name: 'Graphics', min: 0, max: 2, step: 1, format: (v) => MODES[v].name },
+  { key: 'look', name: 'Controller Horizontal', min: 0.3, max: 2.5, step: 0.1, format: times },
+  { key: 'lookY', name: 'Controller Vertical', min: 0.3, max: 2.5, step: 0.1, format: times },
   { key: 'ads', name: 'ADS Multiplier', min: 0.2, max: 1.2, step: 0.05, format: times },
   { key: 'deadzone', name: 'Radial Deadzone', min: 0.05, max: 0.4, step: 0.01, format: (v) => `${Math.round(v * 100)}%` },
   { key: 'mouse', name: 'Mouse Sensitivity', min: 0.2, max: 3, step: 0.1, format: times },
@@ -18,6 +22,7 @@ export function createSettings(root, onChange, onLeave) {
   const clamp = (row, v) => Math.round(Math.min(row.max, Math.max(row.min, v)) * 100) / 100;
   try {
     const saved = JSON.parse(localStorage.getItem(KEY)) || {};
+    if (!Number.isFinite(saved.lookY)) saved.lookY = saved.look;   // saved when one setting covered both
     for (const row of ROWS) if (row.key && Number.isFinite(saved[row.key])) values[row.key] = clamp(row, saved[row.key]);
   } catch { /* storage blocked or corrupt: keep defaults */ }
 
@@ -34,7 +39,7 @@ export function createSettings(root, onChange, onLeave) {
     add(el, 'settings-name', row.name);
     return { el, value: add(el, 'settings-value') };
   });
-  add(root, 'settings-help', 'D-Pad select / adjust · A reset · B or Menu close (keys: arrows, Enter, P)');
+  add(root, 'settings-help', 'D-Pad select / adjust · A reset · B or Menu close (keys: arrows, Enter, P) · Graphics changes when you close this');
 
   let open = false, waitRelease = false, selected = 0, held = 0, wait = 0;
 
@@ -51,15 +56,20 @@ export function createSettings(root, onChange, onLeave) {
     render();
   }
 
+  // A new graphics mode is only applied here, so flicking through them costs nothing.
+  function close() {
+    open = false;
+    root.classList.remove('open');
+    setQuality(values.graphics);
+  }
+
   // Returns true while game input should be ignored.
   function update(input, dt) {
     if (input.menuPressed) {
-      open = !open;
-      root.classList.toggle('open', open);
-      if (open) { document.exitPointerLock?.(); held = 0; render(); }
+      if (open) close();
+      else { open = true; root.classList.add('open'); document.exitPointerLock?.(); held = 0; render(); }
     } else if (open && input.B) {
-      open = false;
-      root.classList.remove('open');
+      close();
     }
     if (open) waitRelease = true;
     // Stay blocked after closing until B is let go, so it can't also toggle crouch.
@@ -80,8 +90,8 @@ export function createSettings(root, onChange, onLeave) {
       if (next !== values[row.key]) { values[row.key] = next; changed(); }
     }
     if (input.confirmPressed && ROWS[selected].leave) {
-      open = waitRelease = false;
-      root.classList.remove('open');
+      close();
+      waitRelease = false;
       onLeave();
     } else if (input.confirmPressed && !ROWS[selected].key) { Object.assign(values, DEFAULTS); changed(); }
     return true;

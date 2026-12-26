@@ -1,6 +1,6 @@
 // Path finding over the arena's navigation nodes, on the ground and on the deck. All buffers are built once.
 import * as THREE from 'three';
-import { DECK, RAMP } from './arena.js';
+import { DECK, RAMP, rampHeight } from './arena.js';
 
 export function createNav(world) {
   const nodes = world.nodes, n = nodes.length;
@@ -42,7 +42,7 @@ export function createNav(world) {
 
   // The closest node on the same floor that can be walked to; from a ramp, its top or foot.
   function nearest(x, z, y = 0) {
-    const onRamp = y > 0.3 && y < DECK.top - 0.3, floor = y > DECK.top / 2 ? DECK.top : 0;
+    const onRamp = y > 0.3 && y < DECK.top - 0.3 && rampHeight(x, z) > 0, floor = y > DECK.top / 2 ? DECK.top : 0;
     let best = 0, bestLength = Infinity;
     for (let i = 0; i < n; i++) {
       const length = Math.hypot(nodes[i].x - x, nodes[i].z - z);

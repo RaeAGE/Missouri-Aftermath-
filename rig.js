@@ -3,29 +3,22 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { lit, loading } from './materials.js';
+import { lit, loading, texture } from './materials.js';
+import { movers } from './shadows.js';
 
 const DIR = './assets/soldiers/', NAMES = ['male_01', 'female_01', 'male_03', 'male_04'];
 export const LOOKS = NAMES.length;
 export const UNIFORMS = { blue: 0x5a88dc, red: 0xd8493d };
-const loader = new GLTFLoader(loading), pictures = new THREE.TextureLoader(loading);
+const loader = new GLTFLoader(loading);
 const models = NAMES.map((name) => loader.loadAsync(`${DIR}${name}.glb`)), moves = loader.loadAsync(`${DIR}moves.glb`);
-const paints = {};
 
-function picture(name, colour) {
-  if (paints[name]) return paints[name];
-  const t = pictures.load(`${DIR}${name}.webp`);
-  t.flipY = false;
-  t.anisotropy = 8;
-  if (colour) t.colorSpace = THREE.SRGBColorSpace;
-  return (paints[name] = t);
-}
+const picture = (name, options) => texture(DIR + name, options);
 
 // Cloth is stored grey; the mask says how much of the team's colour each part takes.
 function cloth(name, tint) {
-  const material = lit(new THREE.MeshStandardMaterial({ map: picture(`${name}_a`, true), normalMap: picture(`${name}_n`), roughness: 0.82 }));
+  const material = lit(new THREE.MeshStandardMaterial({ map: picture(`${name}_a`, { colour: true }), normalMap: picture(`${name}_n`), roughness: 0.82 }));
   material.normalScale.set(1, -1);
-  const mask = { value: picture(`${name}_m`) }, arena = material.onBeforeCompile;
+  const mask = { value: picture(`${name}_m`, { channels: 1 }) }, arena = material.onBeforeCompile;
   material.onBeforeCompile = (s) => {
     arena(s);
     Object.assign(s.uniforms, { uMask: mask, uTeam: tint });
@@ -57,6 +50,8 @@ export async function createRig(look) {
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2);
   }
   far.castShadow = far.visible = false;
+  near.userData.body = { near, far, seen: true };
+  movers.push(near);
   model.updateMatrixWorld(true);
 
   const bone = (key) => model.getObjectByName(`Bip01${key ? `_${key}` : ''}`);

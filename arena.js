@@ -1,5 +1,7 @@
 // Freight Yard: the 5v5 arena as plain data. Blue starts at +z, red at -z; every piece on one
 // half is repeated on the other, so both teams get the same routes, cover and sight lines.
+import { trainSolids } from './train.js';
+
 export const X0 = -46, X1 = 30, HALF_Z = 60;   // west wall, east wall, and the end walls
 export const MAP = { x: -47, z: -61, w: 78, d: 122 };   // what the ground, its paint and the baked light cover
 export const HALL = { x0: 11, x1: 29.6, z: 17, h: 6.2 };
@@ -71,8 +73,9 @@ pair('sign', -33.4, 41.6, { tilt: 0.08 });
 pair('containerGrey', -37.6, 47.8, { turn: 1 });
 pair('tank3', -44.9, 20); pair('tank3', -44.9, 20.8);
 
-// ---- Rail line (west): long range. The hanging train walls it off, with a way through at z = 22.
-pair('coach', -27.5, 9.75); pair('coach', -27.5, 34.9);
+// ---- Rail line (west): long range. The hanging train divides it from the tank yard, with gaps at z = 0 and 22.
+pair('coach', -27.5, 9.75, { ghost: true }); pair('coach', -27.5, 34.9, { ghost: true });   // solid and walk-in: see train.js
+SOLIDS.push(...trainSolids());
 for (let z = -56; z <= 56; z += 14) solid(-29.75, 0, z, 0.45, 6, 0.6);
 put('truck', -19.2, 0, { tilt: 0.06 });
 pair('sign', -23.6, 9, { tilt: 0.12 });

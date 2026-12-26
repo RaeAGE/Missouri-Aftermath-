@@ -1,20 +1,18 @@
-// The photographed morning sky, the sun with its moving shadow map, hall lamps and sunbeams.
+// The photographed morning sky, the sun (its shadows are in shadows.js), hall lamps and sunbeams.
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { HALL } from './arena.js';
-import { FOCUS, loading } from './materials.js';
+import { loading } from './materials.js';
+import { onQuality, quality } from './quality.js';
 
 const SUN = new THREE.Vector3(-0.74, 0.62, 0.27).normalize();   // assets/arena/sun.webp was baked with this
 const TURN = (0.6036 - 0.5) * Math.PI * 2 - Math.atan2(SUN.z, SUN.x);   // lines the photo's sun up with it
-const REACH = 22, MAP = 1024;
 
 export function createSky(scene, renderer) {
   const sun = new THREE.DirectionalLight(0xffe2b4, 4.2);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(MAP, MAP);
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.05;
-  Object.assign(sun.shadow.camera, { left: -REACH, right: REACH, top: REACH, bottom: -REACH, near: 1, far: 110 });
   scene.add(sun, sun.target);
   for (const z of [8.5, -8.5]) {
     const lamp = new THREE.PointLight(0xffd9a0, 26, 14, 2);
@@ -44,17 +42,7 @@ export function createSky(scene, renderer) {
 
   sunbeams(scene);
 
-  // The shadow map follows the player, in whole texels so edges do not crawl.
-  const across = new THREE.Vector3(0, 1, 0).cross(SUN).normalize(), up = new THREE.Vector3().crossVectors(SUN, across);
-  const TEXEL = REACH * 2 / MAP, middle = new THREE.Vector3();
-  function follow(focus) {
-    const a = Math.round(focus.dot(across) / TEXEL) * TEXEL, b = Math.round(focus.dot(up) / TEXEL) * TEXEL;
-    middle.copy(SUN).multiplyScalar(focus.dot(SUN)).addScaledVector(across, a).addScaledVector(up, b);
-    sun.target.position.copy(middle);
-    sun.position.copy(middle).addScaledVector(SUN, 60);
-    FOCUS.value.copy(focus);
-  }
-  return { follow, ready };
+  return { sun, toSun: SUN, ready };
 }
 
 // Light falling through the hall's skylights: slanted sheets, all in one mesh.
@@ -70,9 +58,14 @@ function sunbeams(scene) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(index);
+  // Ultra blends light before it is graded for the screen, where the same amount looks far thicker.
+  const power = { value: 0 }, set = () => { power.value = quality.effects ? 0.011 : 0.05; };
+  set();
+  onQuality(set);
   scene.add(new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: { power },
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying vec2 vUv; void main() { float a = smoothstep(0.0, 0.5, vUv.y) * smoothstep(0.0, 0.15, vUv.x) * smoothstep(1.0, 0.85, vUv.x); gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * a * 0.05, 1.0); }',
+    fragmentShader: 'uniform float power; varying vec2 vUv; void main() { float a = smoothstep(0.0, 0.5, vUv.y) * smoothstep(0.0, 0.15, vUv.x) * smoothstep(1.0, 0.85, vUv.x); gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * a * power, 1.0); }',
   })));
 }

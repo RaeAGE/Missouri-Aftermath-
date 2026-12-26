@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { MAP } from './arena.js';
 
 // Painted lines, arrows, hazard boxes and tyre marks, worn away in places. One texture for the yard.
-export function createMarkings(anisotropy) {
-  const S = 32, c = document.createElement('canvas');
+export function createMarkings(anisotropy, detail = 32) {
+  const S = detail, c = document.createElement('canvas');
   c.width = MAP.w * S; c.height = MAP.d * S;
   const g = c.getContext('2d');
   g.scale(S, S);

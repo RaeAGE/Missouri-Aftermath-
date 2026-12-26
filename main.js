@@ -15,7 +15,7 @@ import { createThreats } from './threats.js';
 const canvas = document.getElementById('game');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
-const { renderer, pace, warm } = createGraphics(canvas, camera);
+const { renderer, pace, warm, draw } = createGraphics(canvas, camera, scene);
 const world = createWorld(scene, renderer);
 const effects = createEffects(scene);
 const sounds = createSounds();
@@ -119,7 +119,6 @@ function showroom(dt) {
   camera.lookAt(aimPoint);
   if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
   effects.update(dt);
-  world.update(dt, player.group.position);
 }
 
 function update(dt) {
@@ -129,10 +128,10 @@ function update(dt) {
   if (menu.isOpen()) return;   // left through the settings menu
   const game = paused || starting || player.health.hp <= 0 ? idle : input;
   idle.mode = input.mode;
-  const { look: stickSpeed, mouse: mouseSpeed, ads, invertY } = settings.values;
+  const { look: stickX, lookY: stickY, mouse: mouseSpeed, ads, invertY } = settings.values;
   const sensitivity = 1 - aim * (1 - ads), flip = invertY ? -1 : 1;
-  yaw -= (game.lookX * 2.8 * stickSpeed * dt + game.lookDX * 0.0025 * mouseSpeed) * sensitivity;
-  const tip = game.lookY * 1.8 * stickSpeed * dt + game.lookDY * 0.0022 * mouseSpeed;
+  yaw -= (game.lookX * 2.8 * stickX * dt + game.lookDX * 0.0025 * mouseSpeed) * sensitivity;
+  const tip = game.lookY * 1.8 * stickY * dt + game.lookDY * 0.0022 * mouseSpeed;
   pitch = THREE.MathUtils.clamp(pitch + tip * flip * sensitivity, -0.6, 1.2);
   player.update(dt, game, yaw, pitch);
 
@@ -147,9 +146,9 @@ function update(dt) {
   head.y += 1.7 - player.getState().crouchAmount * 0.4 - player.getState().slideAmount * 0.55;
   // Walls pull the camera in: first the shoulder offset, then the distance behind.
   const shoulder = 0.8 - aim * 0.15;
-  pivot.copy(head).addScaledVector(right, Math.max(0, world.raycast(head, right, shoulder + 0.2, normal) - 0.2));
+  pivot.copy(head).addScaledVector(right, Math.max(0, world.raycast(head, right, shoulder + 0.2, normal, true) - 0.2));
   rayDir.copy(look).negate();
-  const back = Math.max(0.3, world.raycast(pivot, rayDir, 4.45 - aim * 2.2, normal) - 0.25);
+  const back = Math.max(0.3, world.raycast(pivot, rayDir, 4.45 - aim * 2.2, normal, true) - 0.25);
   camera.position.copy(pivot).addScaledVector(rayDir, back);
   camera.position.y = Math.max(0.3, camera.position.y);
   aimPoint.copy(pivot).addScaledVector(look, 12);
@@ -186,7 +185,6 @@ function update(dt) {
   threats.update(dt, player.group.position, yaw);
   hud.health(player.health);
   hud.stamina(player.getState());
-  world.update(dt, player.group.position);
 }
 
 // One step per stride. The nearest enemy's are quieter with distance, so you can hear them coming.
@@ -263,7 +261,8 @@ function frame(now) {
   controls.update();
   if (!ready) return;
   update(dt);
-  renderer.render(scene, camera);
+  world.prepare(camera, player.group.position);
+  draw();
   hud.debug(now, input);
   // Shown from the player's first input until the browser lets sound through.
   if (input.lastButton >= 0 || !menu.isOpen()) soundHint.hidden = !sounds.blocked();
@@ -273,7 +272,7 @@ requestAnimationFrame(frame);
 
 // The arena has to be on screen before anyone can start.
 
-world.ready.then(() => warm(scene)).then(() => {
+world.ready.then(warm).then(() => {
   ready = true;
   waiting.style.opacity = 0;
   setTimeout(() => waiting.remove(), 500);

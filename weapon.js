@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GUNS } from './guns.js';
 import { createFlash } from './flash.js';
 import { lit } from './materials.js';
+import { movers } from './shadows.js';
 
 const STIFF = 420, DAMP = 30, RESERVE = 120;   // the reserve never runs out
 export const HELD = 1.45;                      // scale the soldier gives `root`
@@ -18,6 +19,7 @@ export function createWeapon(lamp = true) {
   const root = new THREE.Group(), body = new THREE.Group(), muzzle = new THREE.Object3D();
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
   mesh.castShadow = true;
+  movers.push(mesh);
   mesh.visible = false;
   root.add(body);
   body.add(mesh, muzzle);
