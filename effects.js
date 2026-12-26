@@ -2,17 +2,23 @@
 import * as THREE from 'three';
 
 const TRACERS = 32, SPARKS = 64, DECALS = 32, PER_HIT = 8;
+const SPEED = 280;   // metres a second: slower than a real bullet, so the eye can just catch it
 
 export function createEffects(scene) {
   const box = new THREE.BoxGeometry(1, 1, 1);
-  const tracerMat = new THREE.MeshBasicMaterial({ color: 0x8ffff0, toneMapped: false });
-  const hostileMat = new THREE.MeshBasicMaterial({ color: 0xff5a36, toneMapped: false });
+  // Bullets: thin hot streaks, white at the nose and fading to nothing at the tail. As with real
+  // tracer rounds only one in three burns bright; enemy fire is a shade redder.
+  const streak = streakShape(), glowing = streakMap();
+  const burn = (color, opacity) => new THREE.MeshBasicMaterial({
+    map: glowing, color, opacity, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false,
+  });
+  const ours = [burn(0xffffff, 1), burn(0xffffff, 0.55)], theirs = [burn(0xffc9a8, 1), burn(0xffc9a8, 0.55)];
   const tracers = Array.from({ length: TRACERS }, () => {
-    const mesh = new THREE.Mesh(box, tracerMat);
+    const mesh = new THREE.Mesh(streak, ours[0]);
     mesh.visible = false;
     mesh.frustumCulled = false;
     scene.add(mesh);
-    return { mesh, from: new THREE.Vector3(), dir: new THREE.Vector3(), length: 0, travelled: 0 };
+    return { mesh, from: new THREE.Vector3(), dir: new THREE.Vector3(), length: 0, travelled: 0, width: 0 };
   });
 
   function instanced(material, count) {
@@ -34,8 +40,9 @@ export function createEffects(scene) {
   let nextTracer = 0, nextSpark = 0, nextDecal = 0;
 
   function tracer(from, to, hostile = false) {
-    const t = tracers[nextTracer++ % TRACERS];
-    t.mesh.material = hostile ? hostileMat : tracerMat;
+    const bright = nextTracer % 3 === 0, t = tracers[nextTracer++ % TRACERS];
+    t.mesh.material = (hostile ? theirs : ours)[bright ? 0 : 1];
+    t.width = bright ? 0.1 : 0.06;
     t.from.copy(from);
     t.dir.subVectors(to, from);
     t.length = t.dir.length();
@@ -99,12 +106,12 @@ export function createEffects(scene) {
       const t = tracers[i];
       if (!t.length) continue;
       const tail = Math.min(t.travelled, t.length);
-      t.travelled += 90 * dt;
+      t.travelled += SPEED * dt;
       const head = Math.min(t.travelled, t.length), len = head - tail;
       t.mesh.visible = len > 0.01;
       if (!t.mesh.visible) { t.length = 0; continue; }
       t.mesh.position.copy(t.from).addScaledVector(t.dir, tail + len / 2);
-      t.mesh.scale.set(0.05, 0.05, len);
+      t.mesh.scale.set(t.width, t.width, len);
     }
     for (let i = 0; i < popups.length; i++) {
       const p = popups[i];
@@ -128,4 +135,38 @@ export function createEffects(scene) {
   }
 
   return { tracer, impact, popup, update };
+}
+
+// Two crossed strips along +Z, one unit long.
+function streakShape() {
+  const g = new THREE.BufferGeometry(), pos = [], uv = [], index = [];
+  for (const [x, y] of [[0.5, 0], [0, 0.5]]) {
+    const n = pos.length / 3;
+    pos.push(-x, -y, -0.5, x, y, -0.5, x, y, 0.5, -x, -y, 0.5);
+    uv.push(0, 0, 0, 1, 1, 1, 1, 0);
+    index.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  return g;
+}
+
+// The glow along a streak: clear tail on the left, white-hot nose on the right, soft edges.
+function streakMap() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 16;
+  const pen = c.getContext('2d'), image = pen.createImageData(128, 16);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 128; x++) {
+    const along = x / 127, edge = 1 - Math.abs(y - 7.5) / 8, i = (y * 128 + x) * 4;
+    const heat = along * edge;   // orange, then yellow, then white
+    image.data[i] = 255;
+    image.data[i + 1] = Math.min(255, 120 + 260 * heat);
+    image.data[i + 2] = Math.min(255, 30 + 330 * heat ** 2);
+    image.data[i + 3] = 255 * along ** 1.4 * edge ** 1.3 * Math.min(1, (1 - along) * 16);
+  }
+  pen.putImageData(image, 0, 0);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
 }
