@@ -71,7 +71,7 @@ export function createProps(root, list) {
       box.makeEmpty();
       for (const { geometry } of parts(model)) { geometry.computeBoundingBox(); box.union(geometry.boundingBox); }
       const near = items.filter((o) => !o.far);
-      if (near.length) shapes.add(parts(`${model}_lod1`).map((o) => o.geometry), near);
+      if (near.length) shapes.add(parts(`${model}_lod1`).map((o) => o.geometry), near, parts(`${model}_lod1`).map((o) => o.material.name));
       const { min, max } = box, corners = [];
       for (let k = 0; k < 8; k++) corners.push(new THREE.Vector3(k & 1 ? max.x : min.x, k & 2 ? max.y : min.y, k & 4 ? max.z : min.z));
       const levels = ['', '_lod1', '_lod2'].map((level) => parts(model + level).map(({ geometry, material: { name } }) => {
@@ -155,5 +155,5 @@ export function createProps(root, list) {
     for (let k = 0; k < 8; k++) { body.corners[k * 3] = at.x + (k & 1 ? 1.1 : -1.1); body.corners[k * 3 + 1] = at.y + (k & 2 ? 2.1 : 0); body.corners[k * 3 + 2] = at.z + (k & 4 ? 1.1 : -1.1); }
     return hidden(body, eye);
   }
-  return { ready, casters, cull, burn, outOfSight, raycast: shapes.raycast };
+  return { ready, casters, cull, burn, outOfSight, raycast: shapes.raycast, struck: shapes.struck };
 }

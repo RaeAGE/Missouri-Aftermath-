@@ -90,9 +90,10 @@ export function createWorld(scene, renderer) {
   // Distance along a unit `dir` to the first thing in the way or the floor; the surface normal goes into `normal`.
   // Bullets and eyes meet the models as they look. `body`: what stops a person instead, whose models are plain boxes.
   const STILL = SOLIDS.filter((b) => !b.prop && !b.bars);
+  const { struck } = props;
   function raycast(o, d, max, normal, body = false) {
     let best = max;
-    if (d.y < 0 && -o.y / d.y < best) { best = Math.max(0, -o.y / d.y); normal.set(0, 1, 0); }
+    if (d.y < 0 && -o.y / d.y < best) { best = Math.max(0, -o.y / d.y); struck.skin = 'street'; normal.set(0, 1, 0); }
     const list = body ? SOLIDS : STILL;   // handrails are only for bodies
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
@@ -109,10 +110,19 @@ export function createWorld(scene, renderer) {
       }
       if (near < 0 || near > far || near >= best) continue;
       best = near;
+      struck.skin = b.skin ?? 'concrete';
       const nx = axis === 0 ? -Math.sign(dx) : 0, nz = axis === 2 ? -Math.sign(dz) : 0;
       normal.set(spin ? nx * spin.c + nz * spin.s : nx, axis === 1 ? -Math.sign(d.y) : 0, spin ? nz * spin.c - nx * spin.s : nz);
     }
     return body ? best : props.raycast(o, d, best, normal);
+  }
+
+  // What the surface at a spot is made of, as a material's name. `normal` is its facing.
+  const back = new THREE.Vector3(), into = new THREE.Vector3(), spare = new THREE.Vector3();
+  function skinAt(point, normal) {
+    struck.skin = '';
+    raycast(back.copy(point).addScaledVector(normal, 0.05), into.copy(normal).negate(), 0.12, spare);
+    return struck.skin === 'street' && point.x > HALL.x0 && point.x < HALL.x1 && Math.abs(point.z) < HALL.z ? 'hallFloor' : struck.skin;
   }
 
   // Call once a frame, after everything has moved and before drawing. `focus` is the player's position.
@@ -132,5 +142,5 @@ export function createWorld(scene, renderer) {
     shadows?.render(focus);
   }
   // `veil` is replaced by smokescreen.js: whether smoke hides one point from another.
-  return { prepare, veil: () => false, toSun: sky.toSun, burn: props.burn, collide, raycast, spawns: SPAWNS, nodes: NODES, ready: Promise.all([models, sky.ready, loaded]) };
+  return { prepare, veil: () => false, toSun: sky.toSun, burn: props.burn, collide, raycast, skinAt, spawns: SPAWNS, nodes: NODES, ready: Promise.all([models, sky.ready, loaded]) };
 }

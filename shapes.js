@@ -3,7 +3,7 @@
 const LEAF = 4;
 
 // `tri`: nine numbers a triangle, in the model's own space.
-function tree(tri) {
+function tree(tri, made) {
   const n = tri.length / 9, order = Uint32Array.from({ length: n }, (_, i) => i), mid = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) mid[i * 3 + a] = (tri[i * 9 + a] + tri[i * 9 + 3 + a] + tri[i * 9 + 6 + a]) / 3;
   const boxes = [], links = [];   // six numbers a box; [first child or triangle, count (0 for a branch)]
@@ -21,11 +21,12 @@ function tree(tri) {
     return at;
   })(0, n);
   const sorted = new Float32Array(tri.length);
-  for (let i = 0; i < n; i++) sorted.set(tri.subarray(order[i] * 9, order[i] * 9 + 9), i * 9);
-  return { tri: sorted, boxes: Float32Array.from(boxes), links: Uint32Array.from(links) };
+  const stuff = new Uint8Array(n);
+  for (let i = 0; i < n; i++) { sorted.set(tri.subarray(order[i] * 9, order[i] * 9 + 9), i * 9); stuff[i] = made[order[i]]; }
+  return { stuff, tri: sorted, boxes: Float32Array.from(boxes), links: Uint32Array.from(links) };
 }
 
-const stack = new Uint32Array(64), hit = { x: 0, y: 0, z: 0 };
+const stack = new Uint32Array(64), hit = { x: 0, y: 0, z: 0, i: 0 };
 function enters(b, i, ox, oy, oz, ix, iy, iz, best) {
   const x1 = (b[i] - ox) * ix, x2 = (b[i + 3] - ox) * ix, y1 = (b[i + 1] - oy) * iy, y2 = (b[i + 4] - oy) * iy, z1 = (b[i + 2] - oz) * iz, z2 = (b[i + 5] - oz) * iz;
   const near = Math.max(Math.min(x1, x2), Math.min(y1, y2), Math.min(z1, z2)), far = Math.min(Math.max(x1, x2), Math.max(y1, y2), Math.max(z1, z2));
@@ -52,6 +53,7 @@ function trace({ tri, boxes, links }, ox, oy, oz, dx, dy, dz, best) {
       const t = (vx * qx + vy * qy + vz * qz) / det;
       if (t < 0 || t >= best) continue;
       best = t;
+      hit.i = i / 9;
       hit.x = uy * vz - uz * vy; hit.y = uz * vx - ux * vz; hit.z = ux * vy - uy * vx;
     }
   }
@@ -59,19 +61,20 @@ function trace({ tri, boxes, links }, ox, oy, oz, dx, dy, dz, best) {
 }
 
 export function createShapes() {
-  const copies = [];
-  // `meshes`: the model's geometries. `items`: where its copies stand, { x, y, z, yaw }.
-  function add(geometries, items) {
+  const copies = [], struck = { skin: '' };   // the material last hit
+  // `skins`: the material of each geometry. `items`: where its copies stand, { x, y, z, yaw }.
+  function add(geometries, items, skins) {
     let n = 0;
     for (const g of geometries) n += g.index.count;
-    const tri = new Float32Array(n * 3);
-    let k = 0;
+    const tri = new Float32Array(n * 3), made = new Uint8Array(n / 3);
+    let k = 0, from = 0;
+    geometries.forEach(({ index }, i) => { made.fill(i, from, from += index.count / 3); });
     for (const { index, attributes: { position: p } } of geometries) for (let i = 0; i < index.count; i++) { const v = index.getX(i); tri[k++] = p.getX(v); tri[k++] = p.getY(v); tri[k++] = p.getZ(v); }
-    const shape = tree(tri), b = shape.boxes;
+    const shape = tree(tri, made), b = shape.boxes;
     const cx = (b[0] + b[3]) / 2, cy = (b[1] + b[4]) / 2, cz = (b[2] + b[5]) / 2, r = Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2;
     for (const o of items) {
       const c = Math.cos(o.yaw), s = Math.sin(o.yaw);
-      copies.push({ shape, x: o.x, y: o.y, z: o.z, c, s, mx: o.x + cx * c + cz * s, my: o.y + cy, mz: o.z - cx * s + cz * c, rr: r * r });
+      copies.push({ shape, skins, x: o.x, y: o.y, z: o.z, c, s, mx: o.x + cx * c + cz * s, my: o.y + cy, mz: o.z - cx * s + cz * c, rr: r * r });
     }
   }
   // As world.raycast, over the models only: returns the distance or `best`, and writes `normal` on a hit.
@@ -83,10 +86,11 @@ export function createShapes() {
       const t = trace(m.shape, x * m.c - z * m.s, o.y - m.y, x * m.s + z * m.c, dx, d.y, dz, best);
       if (t >= best) continue;
       best = t;
+      struck.skin = m.skins[m.shape.stuff[hit.i]];
       const face = (hit.x * dx + hit.y * d.y + hit.z * dz > 0 ? -1 : 1) / Math.hypot(hit.x, hit.y, hit.z), nx = hit.x * face, nz = hit.z * face;
       normal.set(nx * m.c + nz * m.s, hit.y * face, nz * m.c - nx * m.s);
     }
     return best;
   }
-  return { add, raycast };
+  return { add, raycast, struck };
 }

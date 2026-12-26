@@ -26,6 +26,7 @@ export function createLayout(sizes, swap = (model) => model, parts = {}) {
   function wall(skin, x, z, w, d, h, y = 0, extra = {}) {
     WALLS.push({ skin, x, y, z, w, h, d, ...extra });
     solid(x, y, z, w, h, d);
+    SOLIDS.at(-1).skin = skin;
   }
   const walls = (skin, x, z, w, d, h, y, extra) => { wall(skin, x, z, w, d, h, y, extra); wall(skin, x, -z, w, d, h, y, extra); };
   return { PROPS, WALLS, SOLIDS, solid, put, pair, wall, walls };

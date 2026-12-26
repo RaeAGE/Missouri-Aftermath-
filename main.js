@@ -23,7 +23,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
 const { renderer, pace, warm, draw } = createGraphics(canvas, camera, scene);
 const world = createWorld(scene, renderer);
-const effects = createEffects(scene);
+const effects = createEffects(scene, world);
 const sounds = createSounds();
 const hud = createHud({ onReload: (seconds, rounds) => sounds.reload(seconds, menu.pick.gun, rounds) });
 

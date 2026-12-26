@@ -13,3 +13,4 @@
 - `sounds/` throw: SFX Kit by Wyzowl, CC0 1.0. `sounds/` frag, flash, ringing, hiss, clink, pin: made for this project.
 - `bomb/heli.glb`, `bomb/heli_a.webp` and `sounds/rotor`: the MH-60 Black Hawk and its rotor recordings from the FlightGear UH-60 (https://github.com/FGMEMBERS/UH-60) by Emmanuel Baranger, Garry Brown, StuartC, Reagan Thomas, Maik Justus, Geed, Anders Gidenstam and Hitoshi Uchida. GPL v2 or later: the licence is in `bomb/LICENSE-FlightGear-UH60.txt` and must stay with them. Converted to glTF, simplified, side door opened, sounds mixed and looped.
 - `bomb/bag.glb`, `bomb/fabric_*` and `sounds/` boom, beep, armed, defused, grab, chute: made for this project.
+- `holes.webp`: bullet holes, made for this project.

@@ -1,11 +1,12 @@
-// Pooled tracers, sparks and impact marks, plus damage numbers.
+// Pooled tracers and damage numbers. What a bullet does where it lands is in hits.js.
 import * as THREE from 'three';
+import { createHits } from './hits.js';
 
-const TRACERS = 32, SPARKS = 64, DECALS = 32, PER_HIT = 8;
+const TRACERS = 32;
 const SPEED = 280;   // metres a second: slower than a real bullet, so the eye can just catch it
 
-export function createEffects(scene) {
-  const box = new THREE.BoxGeometry(1, 1, 1);
+export function createEffects(scene, world) {
+  const hits = createHits(scene, world);
   // Bullets: thin hot streaks, white at the nose and fading to nothing at the tail. As with real
   // tracer rounds only one in three burns bright; enemy fire is a shade redder.
   const streak = streakShape(), glowing = streakMap();
@@ -21,23 +22,8 @@ export function createEffects(scene) {
     return { mesh, from: new THREE.Vector3(), dir: new THREE.Vector3(), length: 0, travelled: 0, width: 0 };
   });
 
-  function instanced(material, count) {
-    const mesh = new THREE.InstancedMesh(box, material, count);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.frustumCulled = false;
-    scene.add(mesh);
-    return mesh;
-  }
-  const sparkMesh = instanced(new THREE.MeshBasicMaterial({ color: 0xffd36b, toneMapped: false }), SPARKS);
-  const decalMesh = instanced(new THREE.MeshBasicMaterial({ color: 0x23201d, polygonOffset: true, polygonOffsetFactor: -2 }), DECALS);
-  const position = new THREE.Vector3(), scale = new THREE.Vector3(), matrix = new THREE.Matrix4();
-  const quat = new THREE.Quaternion(), flat = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1);
-  const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
-  for (let i = 0; i < SPARKS; i++) sparkMesh.setMatrixAt(i, hidden);
-  for (let i = 0; i < DECALS; i++) decalMesh.setMatrixAt(i, hidden);
-
-  const pos = new Float32Array(SPARKS * 3), vel = new Float32Array(SPARKS * 3), life = new Float32Array(SPARKS);
-  let nextTracer = 0, nextSpark = 0, nextDecal = 0;
+  const Z = new THREE.Vector3(0, 0, 1);
+  let nextTracer = 0;
 
   function tracer(from, to, hostile = false) {
     const bright = nextTracer % 3 === 0, t = tracers[nextTracer++ % TRACERS];
@@ -83,23 +69,8 @@ export function createEffects(scene) {
     p.life = 0.7;
   }
 
-  // `mark` leaves a bullet mark: off for targets, which move.
-  function impact(point, normal, mark = true) {
-    flat.setFromUnitVectors(Z, normal);
-    position.copy(point).addScaledVector(normal, 0.01);
-    if (mark) {
-      decalMesh.setMatrixAt(nextDecal++ % DECALS, matrix.compose(position, flat, scale.set(0.14, 0.14, 0.008)));
-      decalMesh.instanceMatrix.needsUpdate = true;
-    }
-    for (let n = 0; n < PER_HIT; n++) {
-      const i = nextSpark++ % SPARKS, j = i * 3;
-      pos[j] = point.x; pos[j + 1] = point.y; pos[j + 2] = point.z;
-      vel[j] = normal.x * 3 + (Math.random() - 0.5) * 4;
-      vel[j + 1] = normal.y * 3 + Math.random() * 2.5;
-      vel[j + 2] = normal.z * 3 + (Math.random() - 0.5) * 4;
-      life[i] = 0.18 + Math.random() * 0.14;
-    }
-  }
+  // `mark`: off for soldiers, who only give off a little dust.
+  const impact = (point, normal, mark = true) => hits.strike(point, normal, mark ? world.skinAt(point, normal) : 'body');
 
   function update(dt) {
     for (let i = 0; i < TRACERS; i++) {
@@ -121,17 +92,7 @@ export function createEffects(scene) {
       p.sprite.material.opacity = Math.min(1, p.life * 3);
       p.sprite.visible = p.life > 0;
     }
-    quat.identity();
-    for (let i = 0; i < SPARKS; i++) {
-      if (life[i] <= 0) continue;
-      life[i] -= dt;
-      const j = i * 3;
-      vel[j + 1] -= 14 * dt;
-      pos[j] += vel[j] * dt; pos[j + 1] += vel[j + 1] * dt; pos[j + 2] += vel[j + 2] * dt;
-      const s = Math.max(0, life[i]) * 0.4;
-      sparkMesh.setMatrixAt(i, matrix.compose(position.set(pos[j], pos[j + 1], pos[j + 2]), quat, scale.set(s, s, s)));
-      sparkMesh.instanceMatrix.needsUpdate = true;
-    }
+    hits.update(dt);
   }
 
   return { tracer, impact, popup, update };
