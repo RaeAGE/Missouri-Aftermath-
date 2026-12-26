@@ -1,4 +1,4 @@
-// Loads the soldiers and builds one: model near and far, uniform colour, skeleton, moves and hands.
+// Loads the soldiers and builds one: model near and far, outfit, skeleton, moves and hands.
 // Models and most moves: Microsoft Rocketbox, MIT. +Z is forward and -X is the soldier's right.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -6,26 +6,19 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { lit, loading, texture } from './materials.js';
 import { movers } from './shadows.js';
 
-const DIR = './assets/soldiers/', NAMES = ['male_01', 'female_01', 'male_03', 'male_04'];
-export const LOOKS = NAMES.length;
-export const UNIFORMS = { blue: 0x5a88dc, red: 0xd8493d };
-const loader = new GLTFLoader(loading);
-const models = NAMES.map((name) => loader.loadAsync(`${DIR}${name}.glb`)), moves = loader.loadAsync(`${DIR}moves.glb`);
+const DIR = './assets/soldiers/';
+// Who is on each side: [model, colours, bumps]. Blue is the Coalition in its own camouflage, red the masked Insurgency.
+const SQUADS = {
+  blue: [['male_01', 'male_01_acu', 'male_01_n'], ['female_01', 'female_01_acu', 'female_01_n'], ['male_03', 'male_03_acu', 'male_03_n'], ['male_04', 'male_04_acu', 'male_04_n']],
+  red: [['masked_01', 'masked_1_a', 'masked_n'], ['masked_02', 'masked_2_a', 'masked_n'], ['masked_02', 'masked_3_a', 'masked_n'], ['masked_01', 'masked_4_a', 'masked_n']],
+};
+const loader = new GLTFLoader(loading), models = {};
+for (const squad of Object.values(SQUADS)) for (const [name] of squad) models[name] ??= loader.loadAsync(`${DIR}${name}.glb`);
+const moves = loader.loadAsync(`${DIR}moves.glb`);
 
-const picture = (name, options) => texture(DIR + name, options);
-
-// Cloth is stored grey; the mask says how much of the team's colour each part takes.
-function cloth(name, tint) {
-  const material = lit(new THREE.MeshStandardMaterial({ map: picture(`${name}_a`, { colour: true }), normalMap: picture(`${name}_n`), roughness: 0.82 }));
+function cloth(colours, bumps) {
+  const material = lit(new THREE.MeshStandardMaterial({ map: texture(DIR + colours, { colour: true }), normalMap: texture(DIR + bumps), roughness: 0.82 }));
   material.normalScale.set(1, -1);
-  const mask = { value: picture(`${name}_m`, { channels: 1 }) }, arena = material.onBeforeCompile;
-  material.onBeforeCompile = (s) => {
-    arena(s);
-    Object.assign(s.uniforms, { uMask: mask, uTeam: tint });
-    s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D uMask; uniform vec3 uTeam;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(vec3(1.0), uTeam * 1.25, texture2D(uMask, vMapUv).r);');
-  };
-  material.customProgramCacheKey = () => 'soldier';
   return material;
 }
 
@@ -39,9 +32,9 @@ export function basis(fingers, thumb, out = new THREE.Quaternion()) {
   return out.setFromRotationMatrix(matrix.makeBasis(bx, by, bz));
 }
 
-export async function createRig(look) {
-  const name = NAMES[look % LOOKS], [source, { animations }] = await Promise.all([models[look % LOOKS], moves]);
-  const model = clone(source.scene), tint = { value: new THREE.Color(UNIFORMS.blue) }, material = cloth(name, tint);
+export async function createRig(team, look) {
+  const [name, colours, bumps] = SQUADS[team][look % SQUADS[team].length], [source, { animations }] = await Promise.all([models[name], moves]);
+  const model = clone(source.scene), material = cloth(colours, bumps);
   const near = model.getObjectByName('near'), far = model.getObjectByName('far');
   for (const mesh of [near, far]) {
     mesh.material = material;
@@ -82,6 +75,6 @@ export async function createRig(look) {
   const { right, left } = bones, bent = [bones.body, bones.abdomen, bones.waist, bones.chest, bones.head, ...fists.map((f) => f.bone)];
   for (const s of [right, left]) bent.push(s.upperArm, s.lowerArm, s.wrist, s.upperLeg, s.lowerLeg, s.foot);
   const saved = bent.map((part) => ({ b: part, q: part.quaternion.clone(), p: part.position.clone() }));
-  return { model, near, far, material, tint, bones, mixer, actions, fists, saved, reach: bones.body.position.y / REFERENCE };
+  return { model, near, far, material, bones, mixer, actions, fists, saved, reach: bones.body.position.y / REFERENCE };
 }
 const REFERENCE = 0.924;   // hip height of the soldier the moves were made on

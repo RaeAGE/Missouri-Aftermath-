@@ -30,7 +30,6 @@ export function createMatch(scene, world, player, on) {
   ['blue', 'red'].forEach((team, t) => {
     for (let i = 0; i < SIZE; i++) {
       const bot = createBot(scene, world, mates, t ? -1 : 1, i + t);
-      bot.setUniform(team);
       bots.push(fighter(team, i, bot, NAMES[t * SIZE + i]));
     }
   });

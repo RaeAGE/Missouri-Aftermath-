@@ -21,7 +21,7 @@ export function createBot(scene, world, mates, side, look = 0) {
   const was = new THREE.Vector3();
 
   const weapon = createWeapon(false);
-  const model = createSoldier(weapon, look);
+  const model = createSoldier(weapon, look, side > 0 ? 'blue' : 'red');
   const { group, pose } = model;
   scene.add(group);
 

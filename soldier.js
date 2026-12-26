@@ -2,7 +2,7 @@
 // for what the clips do not have (holding the rifle, aiming, crouch, jump and slide). Built by rig.js.
 import * as THREE from 'three';
 import { HELD } from './weapon.js';
-import { UNIFORMS, basis, createRig } from './rig.js';
+import { basis, createRig } from './rig.js';
 import { shade } from './contact.js';
 import { reach, rotateWorld, setWorldQuaternion } from './ik.js';
 
@@ -21,8 +21,8 @@ const WING = { ...GRIP, wrist: vec(-0.055, 0.015, -0.062), fingers: vec(0.6, -0.
 const STOCK = { at: vec(0, -0.01, -0.005), wrist: vec(-0.055, 0.015, -0.07), fingers: vec(0.15, -0.25, 1), thumb: vec(0.2, 1, 0), elbow: vec(-1, -0.7, -0.2) };
 const GUARD = { at: vec(0, 0, 0), wrist: vec(0.055, -0.035, -0.02), fingers: vec(-1, 0.25, 0.3), thumb: vec(0, 0, 1), elbow: vec(1, -1, 0) };
 
-// `look` picks one of the four soldiers.
-export function createSoldier(weapon, look = 0) {
+// `look` picks one of a side's four people.
+export function createSoldier(weapon, look = 0, side = 'blue') {
   const group = new THREE.Group();
   const contact = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95),
     new THREE.MeshBasicMaterial({ map: shade(), transparent: true, depthWrite: false }));
@@ -38,13 +38,10 @@ export function createSoldier(weapon, look = 0) {
   // Work done with the left hand (grabbing, planting): how far down and forward to bend, and where the hand goes.
   const act = { drop: 0, lean: 0, reach: 0, at: new THREE.Vector3() };
 
-  let rig = null, team = 'blue', phase = 0, time = 0, flinch = 0;
+  let rig = null, team = '', phase = 0, time = 0, flinch = 0;
 
-  createRig(look).then((made) => {
-    rig = made;
-    group.add(rig.model);
-    setUniform(team);
-  });
+  const wardrobe = {};   // the rigs made so far, by side
+  setUniform(side);
 
   const q = new THREE.Quaternion(), facing = new THREE.Quaternion(), gunQuat = new THREE.Quaternion(), euler = new THREE.Euler();
   const hold = () => weapon.hold.short, ahead = new THREE.Vector3(), across = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -300,8 +297,16 @@ export function createSoldier(weapon, look = 0) {
   function flash(on) { rig?.material.emissive.setHex(on ? 0x555555 : 0); }
 
   function setUniform(to) {
+    if (team === to) return;
     team = to;
-    rig?.tint.value.setHex(UNIFORMS[team]);
+    (wardrobe[to] ??= createRig(to, look)).then((made) => {
+      if (team !== to || rig === made) return;   // changed sides again meanwhile
+      rig?.model.removeFromParent();
+      if (rig) rig.model.visible = false;
+      rig = made;
+      rig.model.visible = true;
+      group.add(rig.model);
+    });
   }
 
   return { group, contact, pose: wanted, animate, flash, setUniform, act, back };

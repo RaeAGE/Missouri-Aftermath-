@@ -1,8 +1,8 @@
 // Main screen: pick a colour and a gun, read its numbers, start. Works with pad, keyboard and mouse.
+import { SIDES } from './emblems.js';
 import { GUNS, KINDS } from './guns.js';
 
 const KEY = 'missouri-aftermath-loadout';
-const TEAMS = [['blue', 'BLUE'], ['red', 'RED']];
 const MODES = [['bomb', 'RETURN TO SENDER'], ['tdm', 'TEAM DEATHMATCH']];
 const ORDER = Object.keys(KINDS), TOP = 60;   // metres across the damage chart
 const REPEAT_DELAY = 0.35, REPEAT = 0.12;
@@ -25,7 +25,7 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
   const pick = { team: 'blue', gun: GUNS[5], mode: 'bomb' };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY)) || {};
-    if (TEAMS.some(([id]) => id === saved.team)) pick.team = saved.team;
+    if (SIDES.some(([id]) => id === saved.team)) pick.team = saved.team;
     if (MODES.some(([id]) => id === saved.mode)) pick.mode = saved.mode;
     pick.gun = GUNS.find((g) => g.model === saved.gun) || pick.gun;
   } catch { /* storage blocked or corrupt: keep defaults */ }
@@ -54,7 +54,13 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
   const modeRow = row('modes');
   const modes = MODES.map(([id, label]) => button(modeRow, '', label, () => { row0(0); choose(pick.team, pick.gun, id); }));
   const teamRow = row('teams');
-  const teams = TEAMS.map(([id, label]) => button(teamRow, `team-${id}`, label, () => { row0(1); choose(id, pick.gun); }));
+  const teams = SIDES.map(([id, label, badge], i) => {
+    if (i) add(teamRow, 'b', 'versus', 'VS');
+    const el = button(teamRow, `team-${id}`, '', () => { row0(1); choose(id, pick.gun); });
+    el.innerHTML = badge;
+    add(el, 'span', '', label);
+    return el;
+  });
   const kindRow = row('kinds');
   const kinds = ORDER.map((kind) => button(kindRow, '', KINDS[kind].label, () => { row0(2); choose(pick.team, firstOf(kind)); }));
   const gunRow = row('guns');
@@ -87,7 +93,7 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
     const { gun, team } = pick;
     rows.forEach((el, i) => el.classList.toggle('selected', i === selected));
     MODES.forEach(([id], i) => modes[i].classList.toggle('on', id === pick.mode));
-    TEAMS.forEach(([id], i) => teams[i].classList.toggle('on', id === team));
+    SIDES.forEach(([id], i) => teams[i].classList.toggle('on', id === team));
     ORDER.forEach((kind, i) => kinds[i].classList.toggle('on', kind === gun.kind));
     GUNS.forEach((g, i) => {
       cards[i].hidden = g.kind !== gun.kind;
