@@ -1,4 +1,4 @@
-// The duel bot: body, hitboxes, health, pose and shooting. Decisions live in brain.js.
+// One bot soldier: body, hitboxes, health, pose and shooting. Decisions live in brain.js.
 import * as THREE from 'three';
 import { createSoldier } from './soldier.js';
 import { createWeapon } from './weapon.js';
@@ -6,12 +6,13 @@ import { createHealth } from './health.js';
 import { createBrain, ENGAGE, DOWN } from './brain.js';
 import { damageAt } from './guns.js';
 
-const SPREAD = 0.031, DUCK = 0.6, LEAD = 0.1;
+const SPREAD = 0.034, DUCK = 0.6, LEAD = 0.1;
 
-export function createBots(scene, world) {
+// `mates` is { nav, cover }, shared by all bots; `side` is 1 for blue, -1 for red.
+export function createBot(scene, world, mates, side) {
   const bodyBox = new THREE.Box3(new THREE.Vector3(-0.3, 0, -0.24), new THREE.Vector3(0.3, 1.56, 0.24));
   const headSphere = new THREE.Sphere(new THREE.Vector3(0, 1.76, 0), 0.2);
-  const ray = new THREE.Ray(), point = new THREE.Vector3(), inverse = new THREE.Matrix4();
+  const ray = new THREE.Ray(), point = new THREE.Vector3(), inverse = new THREE.Matrix4(), offset = new THREE.Vector3();
   const aim = new THREE.Vector3(), dir = new THREE.Vector3();
   // Where the player was, how they are moving, and where the bot's sights are.
   const last = new THREE.Vector3(), motion = new THREE.Vector3(), tracked = new THREE.Vector3();
@@ -19,29 +20,27 @@ export function createBots(scene, world) {
   const muzzle = new THREE.Vector3(), end = new THREE.Vector3(), normal = new THREE.Vector3();
   const was = new THREE.Vector3();
 
-  const weapon = createWeapon();
+  const weapon = createWeapon(false);
   const model = createSoldier(weapon);
   const { group, pose } = model;
   scene.add(group);
 
   const health = createHealth();
-  const brain = createBrain(world, health);
+  const brain = createBrain(world, health, mates.nav, mates.cover, side);
   const mind = brain.out;
-  let fall = 0, flash = 0, raise = 0, duck = 0, hit = 0, time = 0;
+  let fall = 0, flash = 0, raise = 0, duck = 0, hit = 0, time = 0, owed = 0, target = null;
 
-  function reset() {
-    const { x, z } = world.spawns.bot;
+  function reset(x, z, lane) {
     weapon.refill();
     group.position.set(x, 0, z);
-    group.rotation.set(0, z > 0 ? Math.PI : 0, 0);
+    group.rotation.set(0, side > 0 ? Math.PI : 0, 0);
     health.reset();
-    brain.reset();
+    brain.reset(x, z, lane);
     fall = flash = raise = duck = hit = 0;
     was.copy(group.position);
     tracking = false;
     model.contact.visible = true;
   }
-  reset();
 
   let struck = false, struckHead = false;
   const result = { head: false, amount: 0, killed: false };
@@ -50,8 +49,13 @@ export function createBots(scene, world) {
     let best = max;
     struck = false;
     if (mind.state === DOWN) return best;
-    group.updateMatrixWorld();
-    inverse.copy(group.matrixWorld).invert();
+    // Cheap test first: is the line of fire anywhere near this body?
+    offset.copy(group.position).sub(origin);
+    offset.y += 0.95;
+    const along = offset.dot(direction);
+    if (along < -1.2 || along - 1.2 > max || offset.lengthSq() - along * along > 1.44) return best;
+    group.updateMatrix();
+    inverse.copy(group.matrix).invert();
     ray.origin.copy(origin);
     ray.direction.copy(direction);
     ray.applyMatrix4(inverse);
@@ -72,18 +76,25 @@ export function createBots(scene, world) {
     struck = false;
     result.head = struckHead;
     result.amount = damageAt(gun, distance, struckHead);
-    result.killed = health.damage(result.amount);
+    result.killed = hurt(result.amount);
+    return result;
+  }
+
+  // Takes damage from anyone; true when it eliminates this bot.
+  function hurt(amount) {
+    const killed = health.damage(amount);
     flash = 0.1;
     hit = 1;
-    if (result.killed) {
+    if (killed) {
       mind.state = DOWN;
       mind.shots = 0;
       model.contact.visible = false;
     }
-    return result;
+    return killed;
   }
 
-  function animate(dt, pitch) {
+  // `detail`: far-off soldiers are posed on some frames only.
+  function animate(dt, pitch, detail) {
     raise += ((mind.state === ENGAGE ? 1 : 0) - raise) * (1 - Math.exp(-18 * dt));
     duck += ((mind.crouch && mind.state !== DOWN ? 1 : 0) - duck) * (1 - Math.exp(-14 * dt));
     hit = Math.max(0, hit - dt * 3.5);
@@ -101,7 +112,10 @@ export function createBots(scene, world) {
     pose.pitch = pitch;
     pose.fall = fall;
     pose.hit = hit;
-    model.animate(dt);
+    owed += dt;
+    if (!detail) return;
+    model.animate(owed);
+    owed = 0;
   }
 
   // Smooth tracking, aimed a little ahead of the player's movement.
@@ -145,7 +159,14 @@ export function createBots(scene, world) {
     onShot(muzzle, end, onTarget && !blocked, blocked, normal, muzzle.distanceTo(player));
   }
 
-  function update(dt, player, crouch, onShot, foe) {
+  // `foe` is a fighter from match.js: { position, crouch, health }.
+  function update(dt, foe, onShot, detail = true) {
+    const player = foe.position, { crouch } = foe;
+    if (foe !== target) {
+      target = foe;
+      tracking = false;
+      brain.retarget();
+    }
     time += dt;
     flash = Math.max(0, flash - dt);
     model.flash(flash > 0);
@@ -157,13 +178,13 @@ export function createBots(scene, world) {
       fall = Math.min(1, fall + dt * 1.6);
     } else {
       health.update(dt);
-      brain.update(dt, group.position, player, chest, weapon.ammo, foe);
+      brain.update(dt, group.position, player, chest, weapon.ammo, foe.health);
       const turn = Math.atan2(Math.sin(mind.face - group.rotation.y), Math.cos(mind.face - group.rotation.y));
       group.rotation.y += turn * (1 - Math.exp(-16 * dt));
     }
     const flat = Math.hypot(player.x - group.position.x, player.z - group.position.z);
     const height = group.position.y + 1.4 - duck * DUCK;
-    animate(dt, mind.state === ENGAGE ? Math.atan2(height - chest, flat) : 0);
+    animate(dt, mind.state === ENGAGE ? Math.atan2(height - chest, flat) : 0, detail);
 
     const trigger = mind.state === ENGAGE && mind.shots > 0 && raise > 0.8;
     // The bot reloads as soon as a lull finds its magazine low.
@@ -174,7 +195,7 @@ export function createBots(scene, world) {
   }
 
   return {
-    raycast, damage, update, reset, health, position: group.position, getSpeed: () => mind.speed,
-    weapon, setUniform: model.setUniform,
+    raycast, damage, hurt, update, reset, setVisible: (on) => { group.visible = on; }, health, position: group.position, getSpeed: () => mind.speed, getCrouch: () => duck,
+    muzzle: weapon.muzzle, weapon, setUniform: model.setUniform,
   };
 }

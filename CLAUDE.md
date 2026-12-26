@@ -12,25 +12,30 @@ Flexible File Structure (Grow as needed)
   - styles.css — fullscreen layout, debug HUD (no exports)
   - controls.js — exports createControls(canvas) → { state, update(), endFrame(), setDeadzone(v) }; state: mode, moveX, moveY, lookX, lookY, lookDX, lookDY, A, B, X, Y, L3, LT, RT, LB, RB, R3, dpadUp, dpadDown, dpadLeft, dpadRight, jumpPressed, slideTap, reloadPressed, menuPressed, confirmPressed, toggleDebug, pad, lastButton
   - player.js — exports createPlayer({ collide }?) → { group, update(dt, input, cameraYaw, cameraPitch), reset(x, z, yaw), health, getState(), muzzle, ammo, hasFired(), setGun(gun), setUniform(team) }; collide(position) returns floor height; getState(): grounded, crouching, sprinting, aiming, speed, velY, crouchAmount, sliding, slideAmount, slideKick, stamina, winded
-  - world.js — exports createWorld(scene) → { update(dt, focus), dispose(), collide(position), raycast(origin, dir, max, normal), spawns, nodes }; arena rendering, sky, fog, lights and collision; collide returns floor height
+  - world.js — exports createWorld(scene, renderer) → { update(dt, focus), collide(position), raycast(origin, dir, max, normal), spawns, nodes, ready }; freight models, ground, collision; collide returns floor height; ready resolves when every asset is in
+  - walls.js — exports createWalls(root); walls, hall, deck, ramps, trim and light strips, merged per material
+  - sky.js — exports createSky(scene, renderer) → { follow(focus), ready }; sky photo, sun with a 1024 shadow map that follows the player, hall lamps, sunbeams
+  - materials.js — exports loading (LoadingManager), FOCUS, texture(name, { colour, repeat }?), lit(material, ground?), material(name); shared shading with baked sky light and far sun shadows. If arena.js changes, assets/arena/light.webp and sun.webp must be re-baked
+  - markings.js — exports createMarkings(anisotropy) → texture; painted lines, arrows and hazard boxes on the yard
+  - nodes.js — exports NODES [{ x, z, y }]; generated bot path nodes for arena.js, the last six on the deck
+  - match.js — exports GOAL, createMatch(scene, world, player, on) → { score, team, you, over, everyone, start(team, visible?), update(dt, crouch), raycast(origin, dir, max), damage(gun, distance), nearestEnemy() }; 5v5 team deathmatch: targets, damage, respawns. `on`: shot, playerHurt, playerDown, kill, score, over, restart
   - main.js — entry point: renderer, scene, camera, over-shoulder camera, tone mapping, debug HUD, 60fps loop (no exports)
-  - weapon.js — exports HELD, createWeapon() → { root, muzzle, gun, hold: { y, z, short }, ammo: { mag, size, reserve, reloading, progress, seconds }, setGun(gun), refill(), update(dt, trigger, steady, stride, phase, time, reload) → fired }; loads assets/guns.glb
+  - weapon.js — exports HELD, createWeapon(lamp?) → { root, muzzle, gun, hold: { y, z, short }, ammo: { mag, size, reserve, reloading, progress, seconds }, setGun(gun), refill(), update(dt, trigger, steady, stride, phase, time, reload) → fired }; loads assets/guns.glb
   - effects.js — exports createEffects(scene) → { tracer(from, to, hostile?), impact(point, normal, mark?), popup(point, head, amount), update(dt) }; pools
   - guns.js — exports KINDS, GUNS (40), damageAt(gun, distance, head) → per-pellet damage; every gun's stats, flash and sound names
-  - flash.js — exports createFlash(parent) → { setGun(gun), fire(), update(dt) }; per-gun muzzle flash, smoke and light
+  - flash.js — exports createFlash(parent, lamp?) → { setGun(gun), fire(), update(dt) }; per-gun muzzle flash, smoke and light
   - sounds.js — exports createSounds() → { unlock(), shot(gun, distance?), reload(seconds), hit(head), wall(distance), footstep(volume), click() }; plays assets/sounds/*.mp3
   - menu.js — exports createMenu(root, { onChange, onStart, onTest, onMove }) → { pick: { team, gun }, show(), update(input, dt) → blocksGameInput, isOpen() }; main screen, saved to localStorage
   - settings.js — exports createSettings(root, onChange, onLeave) → { values: { look, ads, deadzone, mouse, invertY }, update(input, dt) → blocksGameInput }; menu overlay, saved to localStorage
   - soldier.js — exports UNIFORMS, createSoldier(weapon) → { group, contact, pose: { vx, vz, drop, lean, slide, air, raise, pitch, fall, hit }, animate(dt), flash(on), setUniform(team) }; rigged assets/soldier.glb shared by player and bot: clip blending, rifle hold, crouch/jump/slide posing
   - ik.js — exports rotateWorld(bone, q), setWorldQuaternion(bone, q), reach(upper, lower, end, target, pole); two-bone IK
-  - bots.js — exports createBots(scene, world) → { raycast(origin, dir, max) → distance, damage(gun, distance) → { head, amount, killed } | null, update(dt, playerPos, crouchAmount, onShot(from, to, hitPlayer, hitWall, normal, distance), playerHealth), reset(), health, position, getSpeed(), weapon, setUniform(team) }; the single duel bot: body, hitboxes, pose, shooting
-  - brain.js — exports createBrain(world, health) → { out: { state, sees, face, speed, crouch, shots, wait, strafe }, update(dt, pos, playerPos, chestHeight, ammo, playerHealth), reset(), burstPause() }, PATROL, ENGAGE, COVER, DOWN, PUSH; duel bot AI
+  - bots.js — exports createBot(scene, world, { nav, cover }, side) → { raycast(origin, dir, max) → distance, damage(gun, distance) → { head, amount, killed } | null, hurt(amount) → killed, update(dt, foe { position, crouch, health }, onShot(from, to, hitFoe, hitWall, normal, distance), detail?), reset(x, z, lane), setVisible(on), health, position, getSpeed(), getCrouch(), muzzle, weapon, setUniform(team) }; one bot: body, hitboxes, pose, shooting
+  - brain.js — exports createBrain(world, health, nav, cover, side) → { out: { state, sees, face, speed, crouch, shots, wait, strafe }, update(dt, pos, foePos, chestHeight, ammo, foeHealth), reset(x, z, lane), retarget(), burstPause() }, PATROL, ENGAGE, COVER, DOWN, PUSH; bot AI: lanes, deck, cover, flanks
   - cover.js — exports createCover(world) → { out: { x, z, peekX, peekZ, found }, find(pos, playerPos, reach, avoidX?, avoidZ?) → found }; cover and peek spots
-  - nav.js — exports createNav(world) → { nodes, links, walkable(ax, az, bx, bz), nearest(x, z), route(x, z, goal, path) → count }; bot path finding
+  - nav.js — exports createNav(world) → { nodes, links, walkable(ax, az, bx, bz, floor?), nearest(x, z, y?), route(x, z, y, goal, path) → count }; bot path finding, with ramps and the deck
   - health.js — exports createHealth({ maxHp, regenDelay, regenRate }?) → { hp, maxHp, timeSinceDamage, regenerating, damage(amount) → eliminated, update(dt), reset() }; attach to every character
-  - arena.js — exports HALF, SPAWNS, BOXES, NODES; mirrored arena layout data
-  - textures.js — exports createTextures() → { floor, wall, wallBump, metal, ribs, wood, woodBump }; procedural canvas textures
-  - hud.js — exports createHud({ onReload }?) → { health(health), stamina(playerState), ammo(ammo), spread(radius), gunName(name), score(you, bot, banner?), hurt(), marker(head), debug(now, input) }
+  - arena.js — exports HALF_X, HALF_Z, HALL, DECK, RAMP, PROPS, WALLS, SOLIDS, SPAWNS { blue, red }, LANES, COVER, rampHeight(x, z); mirrored Freight Yard layout data
+  - hud.js — exports createHud({ onReload }?) → { health(health), stamina(playerState), ammo(ammo), spread(radius), gunName(name), score(team, enemy), banner(text), feed(by, victim, gun, head), hurt(), marker(head), debug(now, input) }
   - (Add filename.js — exports ... whenever a new file is created)
 60 FPS Performance & Game Quality Guardrails
 - Renderer Caps: Clamp renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)), set antialias: false and powerPreference: 'high-performance'. Use at most 1 shadow-casting directional light (1024x1024 shadow map max) and avoid heavy post-processing passes.

@@ -9,7 +9,8 @@
     // Classic script so errors are caught even if a module or the CDN fails to load.
     (function () {
       function show(msg) {
-        var el = document.getElementById('hud-error');
+        var el = document.getElementById('hud-error'), wait = document.querySelector('#loading span');
+        if (wait) wait.textContent = msg;
         if (el) el.textContent = msg; else window.__bootError = msg;
       }
       window.onerror = function (msg, src, line) { show('ERR ' + msg + ' @' + String(src).split('/').pop() + ':' + line); };
@@ -32,8 +33,9 @@
     <div id="hud-buttons"></div>
     <div id="hud-error"></div>
   </div>
-  <div id="hud"><div id="hurt"></div><div id="spread"></div><div id="crosshair"></div><div id="marker"></div><div id="health"><span id="health-text">100</span><div id="health-track"><div id="health-bar"></div></div><div id="stamina"><div id="stamina-bar"></div></div></div><div id="score"><span class="you">YOU <b id="score-you">0</b></span><span class="bot"><b id="score-bot">0</b> BOT</span></div><div id="banner"></div><div id="ammo"><div id="ammo-gun"></div><span id="ammo-mag"></span> <span id="ammo-reserve"></span><div id="ammo-status">RELOADING</div><div id="ammo-bar"></div></div><div id="settings"></div></div>
+  <div id="hud"><div id="hurt"></div><div id="spread"></div><div id="crosshair"></div><div id="marker"></div><div id="health"><span id="health-text">100</span><div id="health-track"><div id="health-bar"></div></div><div id="stamina"><div id="stamina-bar"></div></div></div><div id="score"><span class="you">TEAM <b id="score-you">0</b></span><span class="bot"><b id="score-bot">0</b> ENEMY</span></div><div id="feed"></div><div id="banner"></div><div id="ammo"><div id="ammo-gun"></div><span id="ammo-mag"></span> <span id="ammo-reserve"></span><div id="ammo-status">RELOADING</div><div id="ammo-bar"></div></div><div id="settings"></div></div>
   <div id="menu"></div>
+  <div id="loading"><b>MISSOURI AFTERMATH</b><span>Loading Freight Yard</span><i></i></div>
 
   <script>if (window.__bootError) document.getElementById('hud-error').textContent = window.__bootError;</script>
   <script type="module" src="main.js"></script>

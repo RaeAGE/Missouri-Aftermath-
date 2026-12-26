@@ -129,8 +129,9 @@ export function createPlayer({ collide } = {}) {
 
     state.velY -= (state.velY > 0 ? GRAVITY_UP : GRAVITY_DOWN) * dt;
     group.position.y += state.velY * dt;
-    const floor = collide ? collide(group.position) : 0;
-    state.grounded = group.position.y <= floor && state.velY <= 0;
+    // Feet that were on the ground stay on it going down a ramp.
+    const floor = collide ? collide(group.position) : 0, stick = state.grounded ? 0.35 : 0;
+    state.grounded = group.position.y <= floor + stick && state.velY <= 0;
     if (state.grounded) {
       group.position.y = floor;
       state.velY = 0;

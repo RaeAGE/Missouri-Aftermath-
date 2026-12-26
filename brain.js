@@ -1,27 +1,25 @@
-// The duel bot's decisions and movement: patrol, gunfight, peek, fall back to heal and push.
+// A bot's decisions and movement: patrol, gunfight, peek, fall back to heal and push.
 import * as THREE from 'three';
-import { createNav } from './nav.js';
-import { createCover } from './cover.js';
+import { DECK, HALF_Z, LANES } from './arena.js';
 
 export const PATROL = 0, ENGAGE = 1, COVER = 2, DOWN = 3, PUSH = 4;
-const THINK = 0.1, SIGHT = 45, REACTION = 0.18, MEMORY = 1.2, GRACE = 1;
+const THINK = 0.1, SIGHT = 62, REACTION = 0.22, MEMORY = 1.2, GRACE = 0.4;
 // Matched to the player: walk and strafe 5.5, sprint 9.
-const RUN = 8, SPRINT = 9, STRAFE = 5.5, SLIDE = 13, ACCEL = 14;
-const LANES = [0, 1, 0, -1];   // mid, right flank, mid, left flank
+const RUN = 8, SPRINT = 9, STRAFE = 5.5, SLIDE = 13, ACCEL = 14, FALL = 30;
 
 const between = (a, b) => a + Math.random() * (b - a);
 
-export function createBrain(world, health) {
-  const nav = createNav(world), cover = createCover(world);
+// `nav` and `cover` are shared by every bot; `side` is 1 for blue and -1 for red.
+export function createBrain(world, health, nav, cover, side) {
   const eye = new THREE.Vector3(), dir = new THREE.Vector3(), normal = new THREE.Vector3();
   const seen = new THREE.Vector3();
   const path = new Int16Array(nav.nodes.length);
-  const hide = { x: 0, z: 0 }, peek = { x: 0, z: 0 }, goal = { x: 0, z: 0 };
+  const hide = { x: 0, z: 0 }, peek = { x: 0, z: 0 }, goal = { x: 0, z: 0, y: 0 };
   let count = 0, step = 0, lane = 0, think = 0, grace = 0;
   let lost = 0, strafeTime = 0, halt = 0, dipTime = 0, coverTime = 0, coverWait = 0, moveWait = 0;
   let peeking = 0, peekStep = 0, peekOut = false, quiet = 0, pushWait = 0, lastHp = health.maxHp;
   let stuckTime = 0, stuckX = 0, stuckZ = 0, turn = 1, flankLeg = 0;
-  let vx = 0, vz = 0, moved = false, scraped = false, slideTime = 0, opening = true;
+  let vx = 0, vz = 0, vy = 0, moved = false, scraped = false, slideTime = 0, opening = true;
 
   // What bots.js reads each frame.
   const out = { state: PATROL, sees: false, face: 0, speed: 0, crouch: false, shots: 0, wait: 0, strafe: 1 };
@@ -33,10 +31,11 @@ export function createBrain(world, health) {
   }
 
   // Route to a point: along the nodes, then straight to the spot itself.
-  function goTo(pos, x, z) {
+  function goTo(pos, x, z, y = 0) {
     goal.x = x;
     goal.z = z;
-    count = nav.walkable(pos.x, pos.z, x, z) ? 0 : nav.route(pos.x, pos.z, nav.nearest(x, z), path);
+    goal.y = y;
+    count = Math.abs(pos.y - y) < 0.3 && nav.walkable(pos.x, pos.z, x, z, y) ? 0 : nav.route(pos.x, pos.z, pos.y, nav.nearest(x, z, y), path);
     step = 0;
     stuckTime = 0;
   }
@@ -85,7 +84,7 @@ export function createBrain(world, health) {
     if (!move(pos, x, z, dt, speed)) return step < count;
     out.face = Math.atan2(x - pos.x, z - pos.z);
     if ((stuckTime += dt) > 0.7) {   // barely moved: switch sides and plan again
-      if (Math.hypot(pos.x - stuckX, pos.z - stuckZ) < 0.5) { turn = -turn; goTo(pos, goal.x, goal.z); }
+      if (Math.hypot(pos.x - stuckX, pos.z - stuckZ) < 0.5) { turn = -turn; goTo(pos, goal.x, goal.z, goal.y); }
       stuckX = pos.x;
       stuckZ = pos.z;
       stuckTime = 0;
@@ -93,16 +92,30 @@ export function createBrain(world, health) {
     return true;
   }
 
+  // Heads for a path node near this part of a lane. The middle lane sometimes means the deck above it.
+  function advance(pos, z) {
+    const high = lane === 1 && Math.abs(z) < 12 && Math.random() < 0.65;
+    let best = 0, score = Infinity;
+    for (let i = 0; i < nav.nodes.length; i++) {
+      const node = nav.nodes[i];
+      if ((node.y > 0) !== high) continue;
+      const s = Math.abs(node.x - LANES[lane]) * 1.6 + Math.abs(node.z - z) + Math.random() * 6;
+      if (s < score) { score = s; best = i; }
+    }
+    goTo(pos, nav.nodes[best].x, nav.nodes[best].z, nav.nodes[best].y);
+  }
+
+  // Up the lane to its choke point first, then on towards the enemy, now and then by another lane.
   function patrol(pos, player) {
-    const x = LANES[lane++ % LANES.length] * between(11, 14);
-    goTo(pos, x, THREE.MathUtils.clamp(player.z + between(-9, 9), -16, 16));
+    if (opening) { opening = false; advance(pos, side * between(5, 11)); return; }
+    if (Math.random() < 0.35) lane = (Math.random() * LANES.length) | 0;
+    advance(pos, THREE.MathUtils.clamp(player.z + between(-9, 9), -HALF_Z + 12, HALF_Z - 12));
   }
 
   function engage(wait) {
     out.state = ENGAGE;
     out.wait = wait;
     out.shots = 0;
-    opening = false;
     lost = peeking = quiet = slideTime = 0;
   }
 
@@ -124,15 +137,15 @@ export function createBrain(world, health) {
     out.shots = 0;
     flankLeg = 1;
     pushWait = 8;
-    const side = Math.abs(pos.x) > 4 ? Math.sign(pos.x) : Math.random() < 0.5 ? -1 : 1;
-    goTo(pos, side * 12.5, THREE.MathUtils.clamp(seen.z, -14, 14));
+    if (Math.random() < 0.35) lane = lane === 1 ? (Math.random() < 0.65 ? 0 : 2) : 1;
+    advance(pos, THREE.MathUtils.clamp(seen.z + between(-6, 6), -HALF_Z + 10, HALF_Z - 10));
   }
 
   // Line of sight and state changes, ten times a second.
   function decide(pos, player, chest, ammo, foe) {
     eye.set(pos.x, pos.y + (out.crouch ? 1.2 : 1.65), pos.z);
     const distance = Math.hypot(player.x - pos.x, player.z - pos.z);
-    out.sees = distance < SIGHT && (sight(eye, player.x, chest, player.z) || sight(eye, player.x, chest + 0.5, player.z));
+    out.sees = foe.hp > 0 && distance < SIGHT && (sight(eye, player.x, chest, player.z) || sight(eye, player.x, chest + 0.5, player.z));
     if (out.sees && lost > 0.4) out.wait = Math.max(out.wait, REACTION);   // fresh sight takes a moment
     if (out.sees) { seen.copy(player); lost = 0; }
     else lost += THINK;
@@ -143,7 +156,7 @@ export function createBrain(world, health) {
     coverWait -= THINK;
     moveWait -= THINK;
     pushWait -= THINK;
-    const weak = foe.hp < 40;
+    const weak = foe.hp > 0 && foe.hp < 40;
     const healing = !out.sees && lost > 0.8 && foe.hp < 75;
     const dry = ammo.reloading || ammo.mag <= ammo.size * 0.25;
 
@@ -152,11 +165,6 @@ export function createBrain(world, health) {
       takeCover(pos, player)) return;
 
     if (out.state === PATROL) {
-      // Round start: sprint to cover before looking for a fight.
-      if (opening && grace <= 0 && !out.sees) {
-        opening = false;
-        if (takeCover(pos, player)) return;
-      }
       if (grace <= 0 && (out.sees || health.timeSinceDamage < 0.3)) {
         seen.copy(player);
         engage(out.sees ? REACTION : 0.5);
@@ -178,7 +186,7 @@ export function createBrain(world, health) {
       if (out.sees && (distance < 16 || !flankLeg)) engage(REACTION);
     } else if (coverTime > 0.6) {
       const arrived = step >= count && Math.hypot(hide.x - pos.x, hide.z - pos.z) < 0.6;
-      if (out.sees && (distance < 8 || (opening && distance < 24))) { coverWait = 3; engage(REACTION); }
+      if (out.sees && distance < 8) { coverWait = 3; engage(REACTION); }
       else if (out.sees && arrived && moveWait <= 0) takeCover(pos, player, hide.x, hide.z);   // flanked
       else if (!ammo.reloading && (arrived || coverTime > 4) && (health.hp >= 76 || weak || coverTime > 14)) {
         coverWait = 3;
@@ -253,7 +261,7 @@ export function createBrain(world, health) {
     } else if (out.state === PUSH) {
       out.crouch = false;
       if (!follow(pos, dt, SPRINT)) {
-        if (flankLeg) { flankLeg = 0; goTo(pos, seen.x, seen.z); }
+        if (flankLeg) { flankLeg = 0; goTo(pos, seen.x, seen.z, seen.y > DECK.top / 2 ? DECK.top : 0); }
         else out.state = PATROL;
       }
     } else {
@@ -261,22 +269,32 @@ export function createBrain(world, health) {
       if (grace <= 0 && !follow(pos, dt, RUN)) patrol(pos, player);
     }
     if (!moved) vx = vz = 0;
-    pos.y = world.collide(pos);
+    // Floors: stick to ramps, fall off edges.
+    const floor = world.collide(pos);
+    if (pos.y > floor + 0.4) { vy -= FALL * dt; pos.y = Math.max(floor, pos.y + vy * dt); }
+    else { pos.y = floor; vy = 0; }
   }
 
-  function reset() {
-    Object.assign(out, { state: PATROL, sees: false, face: world.spawns.bot.z > 0 ? Math.PI : 0, speed: 0, crouch: false, shots: 0, wait: 0 });
+  // Back at a spawn point, bound for one of the three lanes.
+  function reset(x, z, startLane) {
+    Object.assign(out, { state: PATROL, sees: false, face: side > 0 ? Math.PI : 0, speed: 0, crouch: false, shots: 0, wait: 0 });
     count = step = 0;
-    goal.x = world.spawns.bot.x;
-    goal.z = world.spawns.bot.z;
-    lane = (Math.random() * LANES.length) | 0;
+    goal.x = x;
+    goal.z = z;
+    goal.y = 0;
+    lane = startLane;
     grace = GRACE;
     think = lost = strafeTime = halt = dipTime = coverTime = coverWait = moveWait = peeking = quiet = stuckTime = 0;
     pushWait = 4;
-    vx = vz = slideTime = 0;
+    vx = vz = vy = slideTime = 0;
     opening = true;
     lastHp = health.maxHp;
   }
 
-  return { out, update, reset, burstPause: () => between(0.3, 0.65) };
+  // A new enemy to look at.
+  function retarget() {
+    Object.assign(out, { sees: false, shots: 0, wait: Math.max(out.wait, REACTION) });
+  }
+
+  return { out, update, reset, retarget, burstPause: () => between(0.3, 0.65) };
 }

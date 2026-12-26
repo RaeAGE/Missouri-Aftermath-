@@ -23,6 +23,17 @@ html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100
 #score span { padding: 6px 14px; background: rgba(10, 16, 28, 0.72); }
 #score .you, .red #score .bot { border-bottom: 3px solid #28d8ff; }
 #score .bot, .red #score .you { border-bottom: 3px solid #ff4a1f; }
+#feed { position: absolute; right: 16px; top: 8px; display: grid; gap: 3px; justify-items: end; font-size: 13px; color: #ece8e1; }
+#feed div { padding: 3px 9px; background: rgba(10, 16, 28, 0.62); }
+#feed .mine { background: rgba(10, 16, 28, 0.9); outline: 1px solid #fff; }
+#feed .blue { color: #6ec0ff; }
+#feed .red { color: #ff8468; }
+#loading {
+  position: fixed; z-index: 9; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center;
+  background: #57503f; color: #ece8e1; font-size: 15px; transition: opacity 0.5s;
+}
+#loading b { font-size: clamp(20px, 4vw, 34px); letter-spacing: 0.12em; }
+#loading i { height: 5px; background: linear-gradient(90deg, #ffc766 var(--done, 2%), rgba(255, 255, 255, 0.2) 0); }
 #banner {
   position: absolute; top: 22%; width: 100%; text-align: center; color: #fff;
   font-size: 26px; font-weight: 700; letter-spacing: 0.25em; text-shadow: 0 2px 8px #000;

@@ -128,7 +128,7 @@ function smokePuff() {
   return (smokeMap = texture(c));
 }
 
-export function createFlash(parent) {
+export function createFlash(parent, lamp = true) {
   const paint = () => new THREE.MeshBasicMaterial({
     transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
   });
@@ -140,12 +140,13 @@ export function createFlash(parent) {
   }
   const smoke = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokePuff(), transparent: true, depthWrite: false, opacity: 0 }));
   // Always in the scene at zero, because adding a light later would rebuild every material.
-  const light = new THREE.PointLight(0xffc37a, 0, 9, 2);
-  light.position.z = 0.3;
+  const light = lamp ? new THREE.PointLight(0xffc37a, 0, 9, 2) : null;
+  light?.position.set(0, 0, 0.3);
   const fire = new THREE.Group();
   fire.add(face, ...sides);
   fire.visible = smoke.visible = false;
-  parent.add(fire, smoke, light);
+  parent.add(fire, smoke);
+  if (light) parent.add(light);
   let look = null, left = 0, haze = 0, roll = 0, big = 1;
 
   function setGun(gun) {
@@ -155,7 +156,7 @@ export function createFlash(parent) {
     face.material.map = maps.face;
     jet.map = maps.side;
     if (first) face.material.needsUpdate = jet.needsUpdate = true;
-    light.color.setHex(look.tint);
+    light?.color.setHex(look.tint);
     left = haze = 0;
   }
 
@@ -170,7 +171,7 @@ export function createFlash(parent) {
   function update(dt) {
     const k = Math.max(0, left / look.time);
     fire.visible = left > 0;
-    light.intensity = 8 * k * look.size / 0.3;
+    if (light) light.intensity = 8 * k * look.size / 0.3;
     if (fire.visible) {
       const s = look.size * big * (0.6 + 0.4 * k);
       face.scale.setScalar(s * 2);

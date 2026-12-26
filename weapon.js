@@ -3,15 +3,17 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GUNS } from './guns.js';
 import { createFlash } from './flash.js';
+import { lit } from './materials.js';
 
 const STIFF = 420, DAMP = 30, RESERVE = 120;   // the reserve never runs out
 export const HELD = 1.45;                      // scale the soldier gives `root`
 const shapes = new Map();
 const loaded = new GLTFLoader().loadAsync('./assets/guns.glb').then(({ scene }) => {
-  scene.traverse((o) => { if (o.isMesh) shapes.set(o.name, o); });
+  scene.traverse((o) => { if (o.isMesh) { shapes.set(o.name, o); [o.material].flat().forEach((m) => lit(m)); } });
 });
 
-export function createWeapon() {
+// `lamp`: whether its muzzle flash lights the scene (only the player's does).
+export function createWeapon(lamp = true) {
   // `root` is aimed by the soldier; `body` moves inside it for recoil and sway. +Z is forward.
   const root = new THREE.Group(), body = new THREE.Group(), muzzle = new THREE.Object3D();
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
@@ -19,7 +21,7 @@ export function createWeapon() {
   mesh.visible = false;
   root.add(body);
   body.add(mesh, muzzle);
-  const flash = createFlash(muzzle);
+  const flash = createFlash(muzzle, lamp);
   const hold = { y: 0, z: 0, short: false };   // where the left hand goes, in root space
   const ammo = { mag: 0, size: 0, reserve: RESERVE, reloading: false, progress: 0, seconds: 1 };
   const weapon = { root, muzzle, ammo, hold, gun: null, setGun, refill, update };

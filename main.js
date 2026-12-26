@@ -5,10 +5,10 @@ import { createWorld } from './world.js';
 import { createEffects } from './effects.js';
 import { createHud } from './hud.js';
 import { createSettings } from './settings.js';
-import { createBots } from './bots.js';
+import { createMatch, GOAL } from './match.js';
 import { createSounds } from './sounds.js';
 import { createMenu } from './menu.js';
-import { GUNS, damageAt } from './guns.js';
+import { loading } from './materials.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -17,50 +17,17 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 1.12;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 200);
-const world = createWorld(scene);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
+const world = createWorld(scene, renderer);
 const effects = createEffects(scene);
-const bot = createBots(scene, world);
 const sounds = createSounds();
 const hud = createHud({ onReload: sounds.reload });
 
-// The bot hits softer than its gun would for you: about 83 damage a second at most, never over 40 a shot.
-const BOT_DPS = 83, BOT_MAX = 40, ROUND_BREAK = 2.5;
-let you = 0, them = 0, roundBreak = 0;
-hud.score(0, 0);
-
-// Called for every bot bullet.
-function botShot(from, to, hitPlayer, hitWall, normal, distance) {
-  effects.tracer(from, to, true);
-  const { gun } = bot.weapon;
-  sounds.shot(gun, Math.max(1, distance));
-  if (hitWall) effects.impact(to, normal);
-  if (!hitPlayer || roundBreak > 0) return;
-  hud.hurt();
-  const faded = damageAt(gun, distance, false) * gun.pellets / gun.damage;
-  if (player.health.damage(Math.min(BOT_MAX, BOT_DPS / gun.rate) * faded)) endRound(false);
-}
-
-function endRound(won) {
-  if (won) you++;
-  else them++;
-  roundBreak = ROUND_BREAK;
-  hud.score(you, them, won ? 'ENEMY DOWN' : 'YOU WERE ELIMINATED');
-}
-
-// Both duellists back to opposite ends.
-function newRound() {
-  const spawn = world.spawns.player;
-  player.reset(spawn.x, spawn.z, spawn.yaw + Math.PI);
-  yaw = spawn.yaw;
-  pitch = 0.1;
-  bot.weapon.setGun(GUNS[Math.random() * GUNS.length | 0]);   // a surprise every round
-  bot.reset();
-  hud.score(you, them);
-}
+const waiting = document.getElementById('loading');
+loading.onProgress = (url, done, total) => waiting.style.setProperty('--done', `${Math.round(done / Math.max(total, 60) * 100)}%`);
 
 const controls = createControls(canvas);
 const input = controls.state;
@@ -86,27 +53,46 @@ const head = new THREE.Vector3();
 const player = createPlayer({ collide: world.collide });
 scene.add(player.group);
 
-// Blue starts at the far end, red at the near one; the bot always takes the other colour.
-const home = world.spawns, away = { player: { ...home.bot, yaw: Math.PI }, bot: { ...home.player } };
+// What the match reports back.
+const match = createMatch(scene, world, player, {
+  shot(from, to, gun, team, wall) {
+    effects.tracer(from, to, team !== match.team);
+    const distance = from.distanceTo(player.group.position);
+    if (distance < 60) sounds.shot(gun, Math.max(1, distance));
+    if (wall && to.distanceToSquared(camera.position) < 900) effects.impact(to, wall);
+  },
+  playerHurt: () => hud.hurt(),
+  playerDown(by) { killer = by.name; },
+  kill: (by, victim, gun, head) => { if (!menu.isOpen()) hud.feed(by, victim, gun, head); },
+  score: (score, { team }) => hud.score(score[team], score[team === 'blue' ? 'red' : 'blue']),
+  over(team) { result = team === match.team ? 'VICTORY' : 'DEFEAT'; },
+  restart(spot) {
+    player.reset(spot.x, spot.z, spot.yaw + Math.PI);
+    yaw = spot.yaw;
+    pitch = 0.1;
+  },
+});
+let killer = '', result = '';
+
 const menu = createMenu(document.getElementById('menu'), {
   onMove: sounds.click,
   onTest: () => { testFire = true; },
   onChange({ team, gun }) {
-    world.spawns = team === 'red' ? away : home;
     document.body.classList.toggle('red', team === 'red');
     player.setUniform(team);
-    bot.setUniform(team === 'red' ? 'blue' : 'red');
     player.setGun(gun);
     hud.gunName(gun.name);
-    newRound();
+    match.start(team, false);
+    yaw = Math.PI;   // sun behind the camera
   },
-  onStart() {
-    you = them = roundBreak = 0;
-    newRound();
+  onStart({ team }) {
+    match.start(team);
+    goalTime = 4;
     try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* needs a click first */ }
   },
 });
-let testFire = false, walked = 0, botWalked = 0;
+let goalTime = 0;
+let testFire = false, walked = 0, enemyWalked = 0;
 menu.show();
 
 // Behind the main screen: the soldier takes aim, seen from the front right.
@@ -186,10 +172,12 @@ function update(dt) {
   camera.rotateY(Math.sin(clock * 53) * shake * 0.006);
 
   effects.update(dt);
-  if (!paused) {   // the duel, regeneration and round timer pause with the menu
-    bot.update(dt, player.group.position, player.getState().crouchAmount, botShot, player.health);
+  if (!paused) {   // the match, regeneration and respawn clock pause with the menu
+    match.update(dt, player.getState().crouchAmount);
     player.health.update(dt);
-    if (roundBreak > 0 && (roundBreak -= dt) <= 0) newRound();
+    goalTime -= dt;
+    const left = Math.ceil(match.you.down);
+    hud.banner(match.over ? result : left > 0 ? `${killer} GOT YOU. BACK IN ${left}` : goalTime > 0 ? `FIRST TEAM TO ${GOAL}` : '');
   }
   footsteps(dt, paused);
   hud.health(player.health);
@@ -197,15 +185,16 @@ function update(dt) {
   world.update(dt, player.group.position);
 }
 
-// One step per stride. The bot's are quieter with distance, so you can hear it coming.
+// One step per stride. The nearest enemy's are quieter with distance, so you can hear them coming.
 function footsteps(dt, paused) {
   const { grounded, sliding, speed, crouching } = player.getState();
   if (grounded && !sliding && speed > 1) walked += speed * dt;
   if (walked > 2.4) { walked = 0; sounds.footstep(crouching ? 0.12 : 0.32); }
-  if (!paused) botWalked += bot.getSpeed() * dt;
-  if (botWalked > 2.4) {
-    botWalked = 0;
-    const loud = 0.6 - bot.position.distanceTo(player.group.position) * 0.03;
+  const enemy = paused ? null : match.nearestEnemy();
+  if (enemy) enemyWalked += enemy.bot.getSpeed() * dt;
+  if (enemyWalked > 2.4) {
+    enemyWalked = 0;
+    const loud = 0.6 - enemy.position.distanceTo(player.group.position) * 0.03;
     if (loud > 0.04) sounds.footstep(loud);
   }
 }
@@ -221,26 +210,25 @@ function shoot(gun, cone) {
   const skip = Math.max(0, rayStart.subVectors(player.group.position, camera.position).dot(sightLine));
   rayStart.copy(camera.position).addScaledVector(sightLine, skip);
   player.muzzle.getWorldPosition(muzzlePoint);
-  let total = 0, headshot = false, killed = false, wallAt = 0;
+  let total = 0, headshot = false, wallAt = 0;
   for (let i = 0; i < gun.pellets; i++) {
     const angle = Math.random() * Math.PI * 2, off = Math.tan(cone) * Math.sqrt(Math.random());
     rayDir.copy(sightLine).addScaledVector(across, Math.cos(angle) * off).addScaledVector(upward, Math.sin(angle) * off).normalize();
     const sight = world.raycast(rayStart, rayDir, RANGE, normal);
-    hitPoint.copy(rayStart).addScaledVector(rayDir, bot.raycast(rayStart, rayDir, sight));
+    hitPoint.copy(rayStart).addScaledVector(rayDir, match.raycast(rayStart, rayDir, sight));
     rayDir.subVectors(hitPoint, muzzlePoint);
     const reach = rayDir.length() + 0.05;
     rayDir.normalize();
     const wall = world.raycast(muzzlePoint, rayDir, reach, normal);
-    const distance = bot.raycast(muzzlePoint, rayDir, wall);
-    const hit = distance < wall ? bot.damage(gun, distance) : null;
+    const distance = match.raycast(muzzlePoint, rayDir, wall), touched = distance < wall;
+    const hit = touched ? match.damage(gun, distance) : null;
     if (distance < reach) hitPoint.copy(muzzlePoint).addScaledVector(rayDir, distance);
     if (hit) {
       total += hit.amount;
       headshot ||= hit.head;
-      killed ||= hit.killed;
       hitAt.copy(hitPoint);
       effects.impact(hitPoint, normal.copy(rayDir).negate(), false);
-    } else if (distance < reach) {
+    } else if (distance < reach && !touched) {
       effects.impact(hitPoint, normal);
       wallAt = distance;
     }
@@ -251,13 +239,23 @@ function shoot(gun, cone) {
     effects.popup(hitAt, headshot, Math.round(total));
     sounds.hit(headshot);
     hud.marker(headshot);
-    if (killed && roundBreak <= 0) endRound(true);
   } else if (wallAt) sounds.wall(wallAt);
   shake = Math.min(1.6, shake + (input.LT > 0.5 ? 0.45 : 0.7) * gun.kick);
 }
 
+// Resolution steps down a notch when the frame rate keeps missing 60, never up again mid-session.
+let ready = false, sharpness = 1, slow = 0, counted = 0;
+function pace(gap) {
+  if (gap > 200) return;   // a pause, not a slow frame
+  counted++;
+  if (gap > 20) slow++;
+  if (counted < 120) return;
+  if (slow > 30 && sharpness > 0.55) { sharpness -= 0.12; resize(); }
+  counted = slow = 0;
+}
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * sharpness);
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -273,11 +271,21 @@ function frame(now) {
   if (now < next - 2) return;
   next = Math.max(next + STEP, now);
   const dt = Math.min((now - last) / 1000, 0.05);
+  if (ready) pace(now - last);
   last = now;
   controls.update();
+  if (!ready) return;
   update(dt);
   renderer.render(scene, camera);
   hud.debug(now, input);
   controls.endFrame();
 }
 requestAnimationFrame(frame);
+
+// The arena has to be on screen before anyone can start.
+
+world.ready.then(() => renderer.compileAsync(scene, camera)).then(() => {
+  ready = true;
+  waiting.style.opacity = 0;
+  setTimeout(() => waiting.remove(), 500);
+});

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { HELD } from './weapon.js';
+import { lit } from './materials.js';
 import { reach, rotateWorld, setWorldQuaternion } from './ik.js';
 
 const HEIGHT = 1.94, STRETCH = 0.1;   // how far a shoulder may slide to help a reach
@@ -52,7 +53,7 @@ export function createSoldier(weapon) {
       mesh.frustumCulled = false;
       let material = painted.get(mesh.material);
       if (!material) {
-        material = mesh.material.clone();
+        material = lit(mesh.material.clone());
         material.metalness = 0.05;
         material.roughness = 0.75;
         if (material.name === 'Swat') {

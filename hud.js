@@ -1,4 +1,4 @@
-// On-screen readouts: health, hit flash and marker, ammo, duel score and the debug panel.
+// On-screen readouts: health, hit flash and marker, ammo, team score, kill feed and the debug panel.
 const $ = (id) => document.getElementById(id);
 
 export function createHud({ onReload } = {}) {
@@ -72,10 +72,27 @@ export function createHud({ onReload } = {}) {
 
   function gunName(name) { gunEl.textContent = name; }
 
-  function score(you, bot, banner = '') {
-    youEl.textContent = you;
-    botEl.textContent = bot;
-    bannerEl.textContent = banner;
+  function score(team, enemy) {
+    youEl.textContent = team;
+    botEl.textContent = enemy;
+  }
+  let shownBanner = '';
+  function banner(text) { if (text !== shownBanner) bannerEl.textContent = shownBanner = text; }
+
+  // Kill feed: the last four, each gone after five seconds.
+  const feedEl = $('feed');
+  function feed(by, victim, gun, head) {
+    const line = document.createElement('div'), name = (f) => {
+      const el = document.createElement('span');
+      el.className = f.team;
+      el.textContent = f.name;
+      return el;
+    };
+    line.append(name(by), ` ${gun.name}${head ? ' (head)' : ''} `, name(victim));
+    if (!by.bot || !victim.bot) line.className = 'mine';
+    feedEl.append(line);
+    while (feedEl.children.length > 4) feedEl.firstChild.remove();
+    setTimeout(() => line.remove(), 5000);
   }
 
   // Debug panel
@@ -105,7 +122,7 @@ export function createHud({ onReload } = {}) {
   }
 
   return {
-    health, stamina, ammo, score, spread, gunName, debug,
+    health, stamina, ammo, score, banner, feed, spread, gunName, debug,
     hurt: () => flash(hurtEl, 'on'),
     marker: (head) => flash(markerEl, head ? 'head' : 'body'),
   };

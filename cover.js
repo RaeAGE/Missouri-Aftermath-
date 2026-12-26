@@ -1,11 +1,11 @@
 // Finds the far side of nearby cover, and the edge to peek from. No per-call allocations.
 import * as THREE from 'three';
-import { BOXES } from './arena.js';
+import { COVER, HALF_X, HALF_Z } from './arena.js';
 
-const GAP = 0.6, TALL = 1.3;
+const GAP = 0.6;
 
 export function createCover(world) {
-  const boxes = BOXES.filter((b) => b.y === 0 && b.h >= TALL && b.kind !== 'wall' && b.kind !== 'post');
+  const boxes = COVER;
   const eye = new THREE.Vector3(), dir = new THREE.Vector3(), normal = new THREE.Vector3();
   const spot = new THREE.Vector3();
   // x/z: where to hide. peekX/peekZ: a step out past the nearest corner.
@@ -32,8 +32,9 @@ export function createCover(world) {
       const x = alongX ? b.x + side * (b.w / 2 + GAP) : b.x + slide;
       const z = alongX ? b.z + slide : b.z + side * (b.d / 2 + GAP);
       const near = Math.hypot(x - pos.x, z - pos.z);
+      if (near > reach) continue;
       const score = near - Math.min(Math.hypot(x - player.x, z - player.z), 16) * 0.25;
-      if (near > reach || score >= best || Math.abs(x) > 22 || Math.abs(z) > 22) continue;
+      if (score >= best || Math.abs(x) > HALF_X - 0.5 || Math.abs(z) > HALF_Z - 0.5) continue;
       if (Math.hypot(x - avoidX, z - avoidZ) < 2) continue;
       spot.set(x, 0, z);
       world.collide(spot);
