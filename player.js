@@ -42,7 +42,7 @@ export function createPlayer({ collide } = {}) {
   const wish = new THREE.Vector3();
   const slideDir = new THREE.Vector3();
   let slideTime = 0, slideWait = 0, rest = 0, primed = false, pending = 0, carry = false, slideFrom = 0, slideEnd = 0;
-  let coyote = 0, buffer = 0, time = 0, swap = 0, air = 0, crouchWasDown = false;
+  let coyote = 0, buffer = 0, time = 0, swap = 0, crouchWasDown = false;
 
   function move(dt, input, cameraYaw) {
 
@@ -169,7 +169,7 @@ export function createPlayer({ collide } = {}) {
       state.slideAmount *= 1 - ease(18, dt);
       state.slideKick *= 1 - ease(18, dt);
     }
-    air += ((state.grounded ? 0 : 1) - air) * ease(16, dt);
+    model.stunts.update(dt, state.sliding, SLIDE_TIME - slideTime, state.grounded, state.velY, state.speed);
   }
 
   // Low-ready by default, raised to the shoulder to aim or fire.
@@ -186,13 +186,11 @@ export function createPlayer({ collide } = {}) {
 
     // Travel as seen by the soldier, so it can run backwards and sideways.
     const sin = Math.sin(group.rotation.y), cos = Math.cos(group.rotation.y);
-    const c = state.crouchAmount, sl = state.slideAmount;
+    const c = state.crouchAmount, up = 1 - model.stunts.slide;   // the slide's own clip moves the hips and back
     pose.vx = velocity.x * cos - velocity.z * sin;
     pose.vz = velocity.x * sin + velocity.z * cos;
-    pose.drop = lerp(c * 0.34, 0.66, sl);
-    pose.lean = lerp(c * 0.35 + (state.sprinting ? 0.12 : 0), -0.65, sl);
-    pose.slide = sl;
-    pose.air = air;
+    pose.drop = c * 0.34 * up;
+    pose.lean = (c * 0.35 + (state.sprinting ? 0.12 : 0)) * up;
     pose.raise = raise;
     pose.pitch = pitch;
     pose.fall = fall;
@@ -227,6 +225,7 @@ export function createPlayer({ collide } = {}) {
     slideWait = coyote = buffer = combat = raise = fall = 0;
     fired = false;
     thrower.stop();
+    model.stunts.clear();
     hit = 0;
     weapon.refill();
     health.reset();

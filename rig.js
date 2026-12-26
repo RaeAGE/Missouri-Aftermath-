@@ -14,7 +14,8 @@ const SQUADS = {
 };
 const loader = new GLTFLoader(loading), models = {};
 for (const squad of Object.values(SQUADS)) for (const [name] of squad) models[name] ??= loader.loadAsync(`${DIR}${name}.glb`);
-const moves = loader.loadAsync(`${DIR}moves.glb`);
+const moves = Promise.all(['moves', 'leaps'].map((name) => loader.loadAsync(`${DIR}${name}.glb`)))
+  .then((files) => files.flatMap((file) => file.animations));
 
 function cloth(colours, bumps) {
   const material = lit(new THREE.MeshStandardMaterial({ map: texture(DIR + colours, { colour: true }), normalMap: texture(DIR + bumps), roughness: 0.82 }));
@@ -33,7 +34,7 @@ export function basis(fingers, thumb, out = new THREE.Quaternion()) {
 }
 
 export async function createRig(team, look) {
-  const [name, colours, bumps] = SQUADS[team][look % SQUADS[team].length], [source, { animations }] = await Promise.all([models[name], moves]);
+  const [name, colours, bumps] = SQUADS[team][look % SQUADS[team].length], [source, animations] = await Promise.all([models[name], moves]);
   const model = clone(source.scene), material = cloth(colours, bumps);
   const near = model.getObjectByName('near'), far = model.getObjectByName('far');
   for (const mesh of [near, far]) {

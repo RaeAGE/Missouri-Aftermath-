@@ -1,14 +1,15 @@
 // The rigged soldier shared by the player and the bot: clip blending, then code on top
-// for what the clips do not have (holding the rifle, aiming, crouch, jump and slide). Built by rig.js.
+// for what the clips do not have (holding the rifle, aiming, crouch). Slide and jump clips are timed by stunts.js.
 import * as THREE from 'three';
 import { HELD } from './weapon.js';
 import { basis, createRig } from './rig.js';
 import { shade } from './contact.js';
+import { createStunts } from './stunts.js';
 import { reach, rotateWorld, setWorldQuaternion } from './ik.js';
 
 const STRETCH = 0.1;   // how far a shoulder may slide to help a reach
 const BLADE = 0.6, LYING = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.5, Math.PI / 2, 'YXZ'));
-const EASE = { vx: 0.13, vz: 0.13, drop: 0.07, lean: 0.08, slide: 0.05, air: 0.06, raise: 0.05 };   // seconds to catch up
+const EASE = { vx: 0.13, vz: 0.13, drop: 0.07, lean: 0.08, raise: 0.05 };   // seconds to catch up
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 // Butt of a long gun from the right shoulder joint, and the muzzle's dip and turn when lowered.
@@ -34,7 +35,7 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
   weapon.root.scale.setScalar(HELD);
   group.add(contact, weapon.root);
   // What the owner wants the body to do; filled in every frame, then animate() is called.
-  const wanted = { vx: 0, vz: 0, drop: 0, lean: 0, slide: 0, air: 0, raise: 0, pitch: 0, fall: 0, hit: 0, side: 0, peek: 0 };
+  const wanted = { vx: 0, vz: 0, drop: 0, lean: 0, raise: 0, pitch: 0, fall: 0, hit: 0, side: 0, peek: 0 };
   // What the body is doing: the same values, eased with no sudden starts or stops.
   const pose = { ...wanted }, rate = { ...wanted }, EASED = Object.keys(EASE);
 
@@ -42,6 +43,8 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
   const act = { drop: 0, lean: 0, reach: 0, at: new THREE.Vector3(), shield: false };   // shield: hand over the eyes
 
   // The arm throwing a grenade, from throw.js; set by the owner. Always the one that works the trigger.
+  const stunts = createStunts(), { clips } = stunts;
+  let slide = 0, air = 0, prop = 0;   // how much of each is showing; prop: left hand off the gun and on the ground
   const idleArm = { on: 0 }, self = { arm: null }, loose = new THREE.Quaternion();
 
   let rig = null, team = '', phase = 0, time = 0, flinch = 0;
@@ -76,7 +79,15 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
     // Metres covered by one cycle, so planted feet grip: longer strides at speed, short ones backwards and sideways.
     const stride = lerp(2.5, lerp(lerp(1.6, 2.4, jog), 3.6, run) + Math.max(0, speed - 6) * 0.35, ahead);
     phase = (phase + dt * speed / stride) % 1;
-    const dead = clamp01(pose.fall * 4), hit = flinch * (1 - dead), live = (1 - dead) * (1 - hit), go = moving * live;
+    const dead = clamp01(pose.fall * 4), hit = flinch * (1 - dead), stunt = (1 - dead) * (1 - hit * 0.5);
+    let rest = 1;
+    for (const key in clips) {
+      const { weight, at } = clips[key];
+      rest -= weight;
+      set(actions[key], weight * stunt, 0);
+      actions[key].time = at;
+    }
+    const live = (1 - dead) * (1 - hit) * Math.max(0, rest), go = moving * live;
     set(actions.idle, (1 - moving) * live, (time / actions.idle.getClip().duration) % 1);
     set(actions.walk, go * ahead * (1 - jog), phase);
     set(actions.jog, go * ahead * jog * (1 - run), phase);
@@ -84,11 +95,11 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
     set(actions.back, go * b / sum, phase);
     set(actions.left, go * l / sum, phase);
     set(actions.right, go * r / sum, phase);
-    set(actions.hit, hit, clamp01(1 - pose.hit) * 0.99);
+    set(actions.hit, hit * (rest + (1 - rest) * 0.5), clamp01(1 - pose.hit) * 0.99);
     set(actions.death, dead, Math.min(0.999, pose.fall));
     rig.mixer.update(0);
   }
-  const steps = () => clamp01(Math.hypot(pose.vx, pose.vz) / 1.6) * (1 - pose.slide) * (1 - pose.air);
+  const steps = () => clamp01(Math.hypot(pose.vx, pose.vz) / 1.6) * (1 - slide) * (1 - air);
 
   function turn(bone, axis, angle) {
     if (angle) rotateWorld(bone, q.setFromAxisAngle(axis, angle));
@@ -116,6 +127,10 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
   function animate(dt, near = true) {
     time += dt;
     settle(dt);
+    slide = clips.slide.weight + clips.rise.weight;
+    air = clips.jump.weight + clips.leap.weight;
+    const lying = weapon.ammo.reloading || self.arm?.on ? 0 : clips.slide.weight * clamp01(clips.slide.at * 10 - 2) + clips.rise.weight * clamp01(2.4 - clips.rise.at * 10);
+    prop += (lying * (1 - pose.raise) * (1 - over) - prop) * (1 - Math.exp(-22 * dt));
     pose.drop = Math.max(pose.drop, act.drop);
     pose.lean = Math.max(pose.lean, act.lean);
     if (!rig) return;
@@ -137,9 +152,9 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
     // A braced stance when aiming on the spot.
     bones.body.position.y *= rig.reach;
     bones.body.updateWorldMatrix(false, true);
-    const still = (1 - steps()) * (1 - pose.slide) * (1 - pose.air) * alive, brace = still * Math.max(pose.raise, pose.drop * 1.5, (self.arm?.on ?? 0) * 0.9);
+    const still = (1 - steps()) * (1 - slide) * (1 - air) * alive, brace = still * Math.max(pose.raise, pose.drop * 1.5, (self.arm?.on ?? 0) * 0.9);
     plant(bones);
-    const drop = pose.drop * alive + brace * 0.05;
+    const drop = pose.drop * alive + brace * 0.05 + slide * 0.05 * alive;   // pouches press into the ground
     const out = pose.peek * alive;
     if (drop > 0.001 || out) {
       bones.body.getWorldPosition(v).addScaledVector(across, out * 0.17);
@@ -156,7 +171,7 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
     // The clips swing the shoulders about; hold them near the stance so both hands can reach.
     shoulders(bones);
     const swing = Math.atan2(rightJoint.z - leftJoint.z, leftJoint.x - rightJoint.x);
-    const twist = -blade - swing * lerp(0.7, 1, aim) * alive + (cast ? arm.twist * flip * alive : 0);
+    const twist = -blade - swing * lerp(0.7, 1, aim) * (1 - slide * (1 - aim)) * alive + (cast ? arm.twist * flip * alive : 0);
     turn(bones.waist, up, twist * 0.5);
     turn(bones.chest, up, twist * 0.5);
     turn(bones.head, up, -twist);
@@ -164,7 +179,7 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
     if (aim) turn(bones.head, ahead.set(0, 0, 1).applyQuaternion(facing), aim * (hold() ? 0 : 0.16) * flip + pose.peek * 0.22);   // cheek to the stock
     legs(bones, alive, brace);
     if (alive > 0) {
-      for (let i = 0; i < fists.length; i++) fists[i].bone.quaternion.slerp(fists[i].q, alive);
+      for (let i = 0; i < fists.length; i++) fists[i].bone.quaternion.slerp(fists[i].q, i < 15 ? alive : alive * (1 - prop));
       holdRifle(bones);
       dropFrom.copy(weapon.root.position);
       dropTurn.copy(weapon.root.quaternion);
@@ -181,11 +196,10 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
     }
   }
 
-  // Feet follow the clip, except braced, in the air and in a slide; knees bend to suit the hips.
+  // Feet follow the clip, except braced; knees bend to suit the hips.
   function legs(bones, alive, brace) {
-    const slide = pose.slide * alive, air = pose.air * alive;
     // Eases in over the first few centimetres, so the knees never snap to the solved pose.
-    const weight = clamp01(Math.max(pose.drop * alive * 12, slide * 4, air * 4, brace * 4, Math.abs(pose.peek) * 4));
+    const weight = clamp01(Math.max(pose.drop * alive * 12, brace * 4, Math.abs(pose.peek) * 4));
     if (weight <= 0) return;
     for (let i = 0; i < 2; i++) {
       const leg = i ? bones.left : bones.right;
@@ -195,18 +209,14 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
       v.x += brace * (i ? 1 : -1) * lerp(0.09, 0.05, front);
       v.z += brace * lerp(-0.17, 0.2, front);
       v.y += brace * arc * 0.05;
-      v.y += air * (i ? 0.22 : 0.4);
-      v.z += air * (i ? -0.15 : 0.12);
-      // The right leg leads the slide; the left folds underneath.
-      v.set(lerp(v.x, i ? 0.2 : -0.14, slide), lerp(v.y, 0.12, slide), lerp(v.z, i ? 0.2 : 0.95, slide));
       group.localToWorld(v);
       target.copy(v);
       thigh.copy(leg.upperLeg.quaternion);
       shin.copy(leg.lowerLeg.quaternion);
       palm.copy(leg.foot.quaternion);
-      pole.set(i ? 0.18 : -0.3 * (1 - slide), 0, 1).applyQuaternion(facing);
+      pole.set(i ? 0.18 : -0.3, 0, 1).applyQuaternion(facing);
       reach(leg.upperLeg, leg.lowerLeg, leg.foot, target, pole);
-      if (slide < 0.5) setWorldQuaternion(leg.foot, stance[i]);   // soles stay flat
+      setWorldQuaternion(leg.foot, stance[i]);   // soles stay flat
       if (weight < 1) {
         leg.upperLeg.quaternion.slerp(thigh, 1 - weight);
         leg.lowerLeg.quaternion.slerp(shin, 1 - weight);
@@ -226,23 +236,24 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
   function holdRifle(bones) {
     const { gun, hold } = weapon, r = pose.raise, reload = Math.sin(Math.PI * weapon.ammo.progress);
     shoulders(bones);
-    tilt.setFromAxisAngle(sideways, pose.lean);
+    const lean = lerp(pose.lean, -0.65, slide);   // lying back in a slide, the gun comes with the chest
+    tilt.setFromAxisAngle(sideways, lean);
     const { root } = weapon, body = root.children[0], arm = self.arm ?? idleArm, cast = arm.on;
     if (hold.short) {
       middle.addVectors(rightJoint, leftJoint).multiplyScalar(0.5);
-      low.set(-0.03 * flip, -0.22 + pose.drop * 0.2 * (1 - pose.slide), 0.31).applyQuaternion(tilt);
+      low.set(-0.03 * flip, -0.22 + pose.drop * 0.2, 0.31).applyQuaternion(tilt);
       high.set(-0.03 * flip, -0.05 - Math.sin(pose.pitch) * 0.34, 0.36 * Math.cos(pose.pitch));
       root.position.copy(middle).add(low.lerp(high, r));
-      root.quaternion.setFromEuler(euler.set(lerp(0.75 + Math.min(0, pose.lean), pose.pitch, r), lerp(0.25 * flip, 0, r), 0, 'YXZ'));
+      root.quaternion.setFromEuler(euler.set(lerp(0.75 + Math.min(0, lean), pose.pitch, r), lerp(0.25 * flip, 0, r), 0, 'YXZ'));
     } else {
       const back = Math.max(gun.back * gun.unit, 0.17);
       low.copy(READY).setX(READY.x * flip);
-      low.z += Math.max(0, -pose.lean) * 0.08 + reload * 0.04;
+      low.z += Math.max(0, -lean) * 0.08 + reload * 0.04;
       low.applyQuaternion(tilt);
       high.copy(AIM).setX(AIM.x * flip).applyQuaternion(tilt);
-      high.z += Math.max(0, -pose.lean) * 0.08;
-      high.y += Math.max(0, -pose.lean) * 0.05;
-      root.quaternion.setFromEuler(euler.set(lerp(CARRY.dip + Math.min(0, pose.lean) * 0.85 - Math.max(0, pose.lean) * 0.2, pose.pitch, r), lerp(CARRY.turn * flip, 0, r), 0, 'YXZ'));
+      high.z += Math.max(0, -lean) * 0.08;
+      high.y += Math.max(0, -lean) * 0.05;
+      root.quaternion.setFromEuler(euler.set(lerp(CARRY.dip + Math.min(0, lean) * 0.85 - Math.max(0, lean) * 0.2, pose.pitch, r), lerp(CARRY.turn * flip, 0, r), 0, 'YXZ'));
       root.position.lerpVectors(rightJoint, leftJoint, over).add(low.lerp(high, r)).add(v.set(0, -0.03, back).applyQuaternion(root.quaternion));
     }
     // Changing shoulders: out from the chest, muzzle a little up and the gun canted as it crosses.
@@ -266,7 +277,7 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
     const free = over < 0.5 ? bones.right : bones.left;   // the throwing hand
     if (cast) loose.copy(free.wrist.quaternion);
     hand(bones.right, body, trade(hands[0], grip, FAR, clamp01(over * 1.6 - 0.6), -1));
-    hand(bones.left, body, trade(hands[1], FORE, LEFT.get(grip), clamp01(over * 1.6), 1));
+    hand(bones.left, body, trade(hands[1], FORE, LEFT.get(grip), clamp01(over * 1.6), 1), prop);
     if (cast) throwArm(free, arm, cast);
     if (act.reach > 0.01) {
       const { upperArm, lowerArm, wrist } = bones.left;
@@ -335,8 +346,8 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
     return out;
   }
 
-  function hand(s, gun, how) {
-    const free = clamp01(pose.fall * 4);   // letting go
+  function hand(s, gun, how, off = 0) {
+    const free = Math.max(off, clamp01(pose.fall * 4));   // letting go
     thigh.copy(s.upperArm.quaternion);
     shin.copy(s.lowerArm.quaternion);
     palm.copy(s.wrist.quaternion);
@@ -345,7 +356,7 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
     // A long reach rolls the shoulder forward rather than leaving the hand short of the gun.
     s.upperArm.getWorldPosition(v);
     const far = v.distanceTo(target) - s.length * 0.96;
-    if (far > 0) {
+    if (far > 0 && free < 0.5) {
       v.add(slack.subVectors(target, v).setLength(Math.min(STRETCH, far)));
       s.upperArm.position.copy(s.upperArm.parent.worldToLocal(v));
       s.upperArm.updateWorldMatrix(false, true);
@@ -382,6 +393,6 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
     });
   }
 
-  Object.assign(self, { group, contact, pose: wanted, animate, flash, setUniform, act, back });
+  Object.assign(self, { group, contact, pose: wanted, animate, flash, setUniform, act, back, stunts });
   return self;
 }

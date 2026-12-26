@@ -1,5 +1,6 @@
 # Asset credits
 - `soldiers/`: four soldiers, a masked fighter and their idle, walk, jog and run from Microsoft Rocketbox (https://github.com/microsoft/Microsoft-Rocketbox). MIT, (c) 2020 Microsoft; the licence is in `soldiers/LICENSE-Rocketbox.txt` and must stay with them. The masked side is the library's Police_Male_02 with its lettering removed, in four outfits. Repacked, simplified for distance. The back, side, hit and death moves in `soldiers/moves.glb` are carried over from "SWAT" by Quaternius (https://poly.pizza/m/Btfn3G5Xv4), CC0 1.0.
+- `soldiers/leaps.glb`: slide, jump and landing moves from the "Universal Animation Library" 1 and 2 by Quaternius (https://quaternius.com), CC0 1.0. Fitted to the soldiers' skeleton.
 - `guns.glb`: all 40 guns of the "Ultimate Gun Pack" by Quaternius (https://opengameart.org/content/low-poly-guns-pack), merged into one file. CC0 1.0.
 - `sounds/` gunshots: The Free Firearm Sound Library by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney (https://opengameart.org/content/the-free-firearm-sound-library), cut and mixed. CC0 1.0.
 - `sounds/` hit, head, wall, click: SFX Kit by Wyzowl (https://github.com/wyzowl/sfx-kit). CC0 1.0.

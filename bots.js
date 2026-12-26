@@ -8,6 +8,7 @@ import { createThrow } from './throw.js';
 import { damageAt } from './guns.js';
 
 const SPREAD = 0.034, DUCK = 0.6, LEAD = 0.1;
+const SLIDING = 10.5;   // faster than any run: only a slide
 
 // `mates` is { nav, cover }, shared by all bots; `side` is 1 for blue, -1 for red.
 export function createBot(scene, world, mates, side, look = 0) {
@@ -34,6 +35,7 @@ export function createBot(scene, world, mates, side, look = 0) {
   let fall = 0, flash = 0, raise = 0, duck = 0, hit = 0, time = 0, owed = 0, shade = 0, target = null;
 
   function reset(x, z, lane) {
+    model.stunts.clear();
     weapon.refill();
     group.position.set(x, 0, z);
     group.rotation.set(0, side > 0 ? Math.PI : 0, 0);
@@ -110,8 +112,10 @@ export function createBot(scene, world, mates, side, look = 0) {
       pose.vz = mind.state === DOWN ? 0 : dx * sin + dz * cos;
     }
     was.copy(group.position);
-    pose.drop = duck * 0.52;
-    pose.lean = duck * 0.35;
+    const { stunts } = model;
+    stunts.update(dt, mind.state !== DOWN && mind.speed > SLIDING, 1, true, 0, mind.speed);
+    pose.drop = duck * 0.52 * (1 - stunts.slide);
+    pose.lean = duck * 0.35 * (1 - stunts.slide);
     pose.raise = raise;
     pose.pitch = pitch;
     pose.fall = fall;
