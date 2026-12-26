@@ -4,6 +4,7 @@ import { createSoldier } from './soldier.js';
 import { createWeapon } from './weapon.js';
 import { createHealth } from './health.js';
 import { createBrain, ENGAGE, DOWN } from './brain.js';
+import { createThrow } from './throw.js';
 import { damageAt } from './guns.js';
 
 const SPREAD = 0.034, DUCK = 0.6, LEAD = 0.1;
@@ -22,19 +23,22 @@ export function createBot(scene, world, mates, side, look = 0) {
 
   const weapon = createWeapon(false);
   const model = createSoldier(weapon, look, side > 0 ? 'blue' : 'red');
-  const { group, pose } = model;
+  const { group, pose } = model, thrower = createThrow();
+  model.arm = thrower.arm;
+  let throwYaw = 0;
   scene.add(group);
 
   const health = createHealth();
   const brain = createBrain(world, health, mates.nav, mates.cover, side);
   const mind = brain.out;
-  let fall = 0, flash = 0, raise = 0, duck = 0, hit = 0, time = 0, owed = 0, target = null;
+  let fall = 0, flash = 0, raise = 0, duck = 0, hit = 0, time = 0, owed = 0, shade = 0, target = null;
 
   function reset(x, z, lane) {
     weapon.refill();
     group.position.set(x, 0, z);
     group.rotation.set(0, side > 0 ? Math.PI : 0, 0);
     health.reset();
+    thrower.stop();
     brain.reset(x, z, lane);
     fall = flash = raise = duck = hit = 0;
     was.copy(group.position);
@@ -95,7 +99,7 @@ export function createBot(scene, world, mates, side, look = 0) {
 
   // `detail`: far-off soldiers are posed on some frames only.
   function animate(dt, pitch, detail, near) {
-    raise += ((mind.state === ENGAGE ? 1 : 0) - raise) * (1 - Math.exp(-18 * dt));
+    raise += ((mind.state === ENGAGE && !thrower.busy && brain.blinded() <= 0 ? 1 : 0) - raise) * (1 - Math.exp(-18 * dt));
     duck += ((mind.crouch && mind.state !== DOWN ? 1 : 0) - duck) * (1 - Math.exp(-14 * dt));
     hit = Math.max(0, hit - dt * 3.5);
     // Travel as seen by the soldier, measured from how far it really moved.
@@ -112,8 +116,16 @@ export function createBot(scene, world, mates, side, look = 0) {
     pose.pitch = pitch;
     pose.fall = fall;
     pose.hit = hit;
+    // Dazzled: the left arm goes up over the eyes.
+    const { act } = model, hurtEyes = mind.state !== DOWN && brain.blinded() > 0.25;
+    if (hurtEyes || shade > 0) {
+      shade = Math.max(0, Math.min(1, shade + (hurtEyes ? dt * 6 : -dt * 3.5)));
+      act.reach = shade;
+      act.shield = shade > 0;
+      act.at.set(0.12, 1.7 - duck * 0.52 + Math.sin(time * 7) * 0.012, 0.2 + duck * 0.2).applyQuaternion(group.quaternion).add(group.position);
+    }
     owed += dt;
-    if (!detail) return;
+    if (!detail && !thrower.busy) return;
     model.animate(owed, near);
     owed = 0;
   }
@@ -179,14 +191,16 @@ export function createBot(scene, world, mates, side, look = 0) {
     } else {
       health.update(dt);
       brain.update(dt, group.position, player, chest, weapon.ammo, foe.health);
+      if (thrower.busy) mind.face = throwYaw;
       const turn = Math.atan2(Math.sin(mind.face - group.rotation.y), Math.cos(mind.face - group.rotation.y));
       group.rotation.y += turn * (1 - Math.exp(-16 * dt));
     }
+    thrower.update(dt, false);
     const flat = Math.hypot(player.x - group.position.x, player.z - group.position.z);
     const height = group.position.y + 1.4 - duck * DUCK;
     animate(dt, mind.state === ENGAGE ? Math.atan2(height - chest, flat) : 0, detail, near);
 
-    const trigger = mind.state === ENGAGE && mind.shots > 0 && raise > 0.8;
+    const trigger = mind.state === ENGAGE && mind.shots > 0 && raise > 0.8 && !thrower.busy;
     // The bot reloads as soon as a lull finds its magazine low.
     if (weapon.update(dt, trigger, 1, 0, 0, time, (mind.state !== ENGAGE && weapon.ammo.mag < weapon.ammo.size * 0.6) || weapon.ammo.mag === 0)) {
       fire(player, chest, halfHeight, onShot);
@@ -197,5 +211,7 @@ export function createBot(scene, world, mates, side, look = 0) {
   return {
     raycast, damage, hurt, update, reset, setVisible: (on) => { group.visible = on; }, health, position: group.position, getSpeed: () => mind.speed, getCrouch: () => duck,
     muzzle: weapon.muzzle, weapon, setUniform: model.setUniform, soldier: model, assign: brain.assign,
+    thrower, turnTo: (yaw) => { throwYaw = yaw; }, blind: brain.dazzle, dodge: brain.dodge, hunting: brain.hunting,
+    free: () => brain.free() && !thrower.busy && !weapon.ammo.reloading,
   };
 }

@@ -4,6 +4,7 @@ export const ACTIONS = [
   ['forward', 'Move Forward', 'KeyW'], ['back', 'Move Back', 'KeyS'], ['left', 'Move Left', 'KeyA'], ['right', 'Move Right', 'KeyD'],
   ['sprint', 'Sprint', 'Shift'], ['jump', 'Jump', 'Space'], ['crouch', 'Crouch / Slide', 'KeyC'],
   ['fire', 'Fire', 'Mouse0'], ['aim', 'Aim', 'Mouse2'], ['reload', 'Reload / Plant / Defuse', 'KeyR'], ['swap', 'Swap Shoulder', 'KeyV'],
+  ['grenade', 'Throw Grenade', 'KeyG'], ['tactical', 'Throw Flash / Smoke', 'KeyF'],
   ['menu', 'Settings', 'KeyP'], ['debug', 'FPS Readout', 'Backquote'],
 ];
 const LABELS = {

@@ -82,6 +82,7 @@ export function createMatch(scene, world, player, on) {
   function spawn(f) {
     f.down = 0;
     f.shield = SHIELD;
+    if (f.bot) on.restock(f);
     f.foe = null;
     const spot = opening ? world.spawns[f.team][f.slot] : safest(f);
     if (f.bot) {
@@ -114,6 +115,7 @@ export function createMatch(scene, world, player, on) {
 
   // Everyone back to their base; in bomb mode the helicopter comes again.
   function round(play = true) {
+    on.round();
     match.bomb?.stop();
     opening = true;
     everyone.blue.forEach(spawn);
@@ -130,6 +132,14 @@ export function createMatch(scene, world, player, on) {
     f.down = RESPAWN;
     on.kill({ name: 'The bomb', team, bot: true }, f, BLAST, false);
     if (f === you) on.playerDown({ name: 'THE BOMB' });
+  }
+  // A grenade, by whoever threw it. True when it eliminates.
+  function blast(f, amount, by, gun) {
+    if (match.over || f.shield > 0 || f.health.hp <= 0) return false;
+    if (f === you) on.playerHurt(by, amount);
+    if (!(f.bot ? f.bot.hurt(amount) : f.health.damage(amount))) return false;
+    downed(f, by, gun, false);
+    return true;
   }
   function win(team) {
     if (score[team] >= GOALS[match.mode] && !match.over) {
@@ -153,7 +163,7 @@ export function createMatch(scene, world, player, on) {
       dir.y += 1.2;
       const distance = dir.length();
       let s = distance + (e === f.foe ? -6 : 0);
-      if (world.raycast(eye, dir.normalize(), distance, normal) < distance) s += 40;
+      if (world.raycast(eye, dir.normalize(), distance, normal) < distance || world.veil(eye.x, eye.y, eye.z, e.position.x, e.position.y + 1.2, e.position.z)) s += 40;
       for (let k = 0; k < friends.length; k++) if (friends[k] !== f && friends[k].foe === e) s += 7;
       if (s < bestScore) { bestScore = s; best = e; }
     }
@@ -166,10 +176,11 @@ export function createMatch(scene, world, player, on) {
     const holder = match.mode === 'bomb' ? match.bomb.carrier?.team ?? match.bomb.owner : null;
     f.down = holder && holder !== f.team ? RESPAWN * 2.25 : RESPAWN;
     match.bomb?.downed(f);
-    if (match.mode === 'tdm') score[by.team]++;
+    const point = by === f ? other(f.team) : by.team;   // your own grenade is a point for them
+    if (match.mode === 'tdm') score[point]++;
     on.kill(by, f, gun, head);
     if (f === you) on.playerDown(by);
-    if (match.mode === 'tdm') win(by.team);
+    if (match.mode === 'tdm') win(point);
   }
 
   // A bot's bullet, already traced to where it ends.
@@ -254,5 +265,5 @@ export function createMatch(scene, world, player, on) {
     return best;
   }
 
-  return Object.assign(match, { start, round, update, raycast, damage, hurt, win, nearestEnemy, everyone });
+  return Object.assign(match, { start, round, update, raycast, damage, hurt, blast, win, nearestEnemy, everyone });
 }

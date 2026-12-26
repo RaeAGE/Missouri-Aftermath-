@@ -3,10 +3,11 @@ const NAMES = [
   'ak1', 'ak2', 'ar1', 'ar2', 'bullpup1', 'bullpup2', 'smg1', 'smg2', 'shotgun1', 'shotgun2', 'sawed1', 'sniper1', 'sniper2',
   'pistol1', 'pistol2', 'revolver1', 'magout', 'magin', 'rack', 'pump', 'hit', 'head', 'wall', 'click', 'step1', 'step2', 'step3', 'step4',
   'rotor', 'boom', 'beep', 'armed', 'defused', 'grab', 'chute',
+  'frag', 'flash', 'ringing', 'hiss', 'clink', 'pin', 'throw',
 ];
 
 export function createSounds() {
-  let audio = null, out = null, step = 0;
+  let audio = null, out = null, ears = null, step = 0;
   const clips = Object.create(null);   // name → { buffer, start }
 
   async function load(name) {
@@ -28,7 +29,10 @@ export function createSounds() {
       audio = new Ctx();
       out = audio.createDynamicsCompressor();
       out.threshold.value = -10;
-      out.connect(audio.destination);
+      ears = audio.createBiquadFilter();   // closes up after a flashbang
+      ears.type = 'lowpass';
+      ears.frequency.value = 20000;
+      out.connect(ears).connect(audio.destination);
       for (const name of NAMES) load(name).catch((e) => console.warn(e.message));
     }
     if (audio.state !== 'running') audio.resume().catch(() => {});   // suspended, or interrupted by a call or another app
@@ -106,8 +110,22 @@ export function createSounds() {
     play('rack', 0.6, Math.max(0, seconds - 0.4));
   }
 
+  // Ringing ears: everything else goes dull, then comes back.
+  function deafen(strength) {
+    if (!audio || audio.state !== 'running' || !clips.ringing) return;
+    const now = audio.currentTime, { frequency } = ears, source = audio.createBufferSource(), gain = audio.createGain();
+    frequency.cancelScheduledValues(now);
+    frequency.setValueAtTime(260 + (1 - strength) * 1500, now);
+    frequency.setValueAtTime(260 + (1 - strength) * 1500, now + strength * 1.6);
+    frequency.exponentialRampToValueAtTime(20000, now + 1 + strength * 3.6);
+    source.buffer = clips.ringing.buffer;
+    gain.gain.value = 0.5 * strength;
+    source.connect(gain).connect(audio.destination);
+    source.start(now);
+  }
+
   return {
-    unlock, shot, reload, place, fly,
+    unlock, deafen, shot, reload, place, fly,
     blocked: () => !audio || audio.state !== 'running',
     hit(head) {
       play('hit', 0.8);

@@ -18,23 +18,26 @@ export function createExplosion(scene) {
   const cloud = new THREE.Mesh(g, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     uniforms: { grain: { value: grain() }, toSun: { value: TOSUN } },
-    vertexShader: `attribute vec4 place; attribute vec4 look; varying vec2 at; varying vec4 vLook; varying vec3 sunView; uniform vec3 toSun;
+    vertexShader: `attribute vec4 place; attribute vec4 look; varying vec2 at; varying vec4 vLook; varying vec3 sunView; varying float high; uniform vec3 toSun;
       void main() {
         float c = cos(look.x), s = sin(look.x);
         at = position.xy * 2.0; vLook = look;
         vec3 sun = (viewMatrix * vec4(toSun, 0.0)).xyz;
         sunView = vec3(c * sun.x + s * sun.y, -s * sun.x + c * sun.y, sun.z);
         vec4 mv = viewMatrix * vec4(place.xyz, 1.0);
-        mv.xy += mat2(c, s, -s, c) * position.xy * place.w;
+        vec2 corner = mat2(c, s, -s, c) * position.xy * place.w;
+        mv.xy += corner;
+        high = place.y + corner.x * viewMatrix[1][0] + corner.y * viewMatrix[1][1];
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: `uniform sampler2D grain; varying vec2 at; varying vec4 vLook; varying vec3 sunView;
+    fragmentShader: `uniform sampler2D grain; varying vec2 at; varying vec4 vLook; varying vec3 sunView; varying float high;
       void main() {
         float r = length(at);
         if (r > 1.0) discard;
         vec4 n = texture2D(grain, at * 0.33 + vLook.x * 0.37);
         float lump = n.r * 0.62 + n.g * 0.38;
         float body = smoothstep(0.98, 0.3, r + (0.52 - lump) * 1.15) * smoothstep(1.0, 0.78, r) * vLook.z;
+        body *= smoothstep(-0.05, 0.42, high);   // no hard line where it meets the ground
         if (body < 0.01) discard;
         vec3 face = normalize(vec3(at + (n.gb - 0.5) * 1.3, sqrt(max(0.05, 1.0 - r * r))));
         float sun = clamp(dot(face, sunView) * 0.6 + 0.42, 0.0, 1.0);
@@ -88,13 +91,14 @@ export function createExplosion(scene) {
   if (lamp) scene.add(lamp);
 
   const spot = new THREE.Vector3(), m = new THREE.Matrix4(), turn = new THREE.Quaternion();
-  let time = -1, burning = 0, smoulder = 0;
+  let time = -1, burning = 0, smoulder = 0, flare = 0;
   const any = (a) => (Math.random() - 0.5) * 2 * a;
 
   function blast(x, y, z) {
     spot.set(x, y, z);
     time = 0;
     burning = 9;
+    lamp?.color.setHex(0xffa050);
     const few = quality.lean;
     // Core fireball, then smoke rolling out of it, then dust racing along the ground.
     for (let i = 0; i < (few ? 14 : 26); i++) {
@@ -123,7 +127,7 @@ export function createExplosion(scene) {
   }
 
   function clear() {
-    time = -1; burning = 0;
+    time = -1; burning = flare = 0;
     for (const p of puffs) p.life = 0;
     wave.visible = glow.visible = scorch.visible = chunks.visible = cloud.visible = false;
     flying = 0;
@@ -152,6 +156,7 @@ export function createExplosion(scene) {
         }
       }
     }
+    if (flare > 1) { flare *= Math.exp(-13 * dt); if (lamp) lamp.intensity = Math.max(flare, time >= 0 ? lamp.intensity : 0); } else if (flare) { flare = 0; if (time < 0 && lamp) lamp.intensity = 0; }
     if (flying > 0) wreckage(dt);
     let live = 0;
     for (let i = 0; i < PUFFS; i++) {
@@ -195,12 +200,15 @@ export function createExplosion(scene) {
     chunks.instanceMatrix.needsUpdate = true;
   }
 
-  return { blast, puff, update, clear, any };
+  // Lights the scene for a moment, for smaller bangs.
+  function glare(x, y, z, power, color = 0xffa050) { if (!lamp) return; flare = power; lamp.color.setHex(color); lamp.position.set(x, y, z); lamp.intensity = power; }
+
+  return { blast, puff, glare, update, clear };
 }
 
 // Tiling noise at two sizes, in red and green, with a third in blue.
-function grain() {
-  const N = 128, c = document.createElement('canvas');
+export function grain(N = 128) {
+  const c = document.createElement('canvas');
   c.width = c.height = N;
   const pen = c.getContext('2d'), image = pen.createImageData(N, N);
   const layer = (cells) => {
@@ -229,7 +237,7 @@ function ring(stops, rgb) {
   g.fillStyle = fade; g.fillRect(0, 0, 256, 256);
   return new THREE.CanvasTexture(c);
 }
-function burnMark() {
+export function burnMark() {
   const c = document.createElement('canvas');
   c.width = c.height = 512;
   const g = c.getContext('2d');

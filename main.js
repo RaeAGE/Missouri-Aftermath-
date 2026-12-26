@@ -14,6 +14,8 @@ import { loading } from './materials.js';
 import { createGraphics } from './graphics.js';
 import { createPeek } from './peek.js';
 import { createSupply } from './supply.js';
+import { createGrenades } from './grenades.js';
+import { createNadeHud } from './nadehud.js';
 import { createThreats } from './threats.js';
 
 const canvas = document.getElementById('game');
@@ -68,17 +70,21 @@ const match = createMatch(scene, world, player, {
     if (wall && to.distanceToSquared(camera.position) < 900) effects.impact(to, wall);
   },
   playerHurt(by, amount) { hud.hurt(); threats.add(by, amount); },
-  playerDown(by) { killer = by.name; },
+  playerDown(by) { killer = by === match.you ? 'YOUR OWN GRENADE' : by.name; },
+  restock: (f) => grenades?.refill(f),
+  round() { grenades?.clear(); nadeHud?.clear(); },
   kill: (by, victim, gun, head) => { if (!menu.isOpen()) hud.feed(by, victim, gun, head); },
   score: (score, { team }) => hud.score(score[team], score[team === 'blue' ? 'red' : 'blue']),
   over(team) { result = `${team === match.team ? 'VICTORY' : 'DEFEAT'} ${match.score[match.team]}-${match.score[match.team === 'blue' ? 'red' : 'blue']}`; },
   restart(spot) {
+    grenades?.refill();
     threats.clear();
     player.reset(spot.x, spot.z, spot.yaw + Math.PI);
     yaw = spot.yaw;
     pitch = 0.1;
   },
 });
+let grenades = null, nadeHud = null;
 let killer = '', result = '', notice = '', noticeTime = 0;
 const say = (text, seconds) => { notice = text; noticeTime = seconds; };
 const peek = createPeek(world);
@@ -96,12 +102,26 @@ const bomb = match.bomb = createBomb(scene, world, match, {
   win(team) { match.win(team); if (!match.over) say(team === match.team ? 'THEIR BASE IS GONE' : 'THEY BLEW UP YOUR BASE', 5); },
 });
 let rumble = 0;
-const supply = createSupply(bombHud, () => { sounds.place('magin', 1.4, 0, 0); sounds.place('rack', 1, 0, 0); });
+const supply = createSupply(bombHud, () => { grenades.refill(); sounds.place('magin', 1.4, 0, 0); sounds.place('rack', 1, 0, 0); });
+
+nadeHud = createNadeHud(document.getElementById('hud'), bombHud, canvas);
+grenades = createGrenades(scene, world, match, player, bomb.fire, {
+  sound: (name, at, volume) => (at ? sounds.place(name, volume, at.distanceTo(player.group.position), side(at)) : sounds.click()),
+  boom(kind, at) {
+    const away = at.distanceTo(player.group.position), frag = kind === 'frag';
+    sounds.place(kind, frag ? 2.2 : 1.9, away * 0.45, side(at));
+    shake = Math.max(shake, (frag ? 6 : 2.5) - away * (frag ? 0.24 : 0.2));
+    if (away < 20) rumble = Math.max(rumble, frag ? 0.55 : 0.2);
+  },
+  blind(strength) { nadeHud.dazzle(strength); if (strength > 0.25) sounds.deafen(strength); },
+  dealt(at, amount, killed) { effects.popup(aimPoint.copy(at).setY(at.y + 1.8), killed, amount); sounds.hit(false); hud.marker(false); },
+});
 
 const menu = createMenu(document.getElementById('menu'), {
   onMove: sounds.click,
   onTest: () => { testFire = true; },
-  onChange({ team, gun }) {
+  onChange({ team, gun, gear }) {
+    grenades.choose(gear);
     document.body.classList.toggle('red', team === 'red');
     player.setUniform(team);
     player.setGun(gun);
@@ -158,18 +178,20 @@ function update(dt) {
   yaw -= (game.lookX * 2.8 * stickX * dt + game.lookDX * 0.0025 * mouseSpeed) * sensitivity;
   const tip = game.lookY * 1.8 * stickY * dt + game.lookDY * 0.0022 * mouseSpeed;
   pitch = THREE.MathUtils.clamp(pitch + tip * flip * sensitivity, -0.6, 1.2);
+  idle.nade = idle.tac = paused;   // opening the settings does not let go of one
+  if (!paused) grenades.input(game);
   player.update(dt, game, yaw, pitch);
 
   hud.ammo(player.ammo);
 
   // Over-the-shoulder camera: behind and right; LT glides closer and narrows the view.
-  aim += ((player.ammo.reloading ? 0 : game.LT) - aim) * (1 - Math.exp(-12 * dt));
+  aim += ((player.ammo.reloading || player.thrower.busy ? 0 : game.LT) - aim) * (1 - Math.exp(-12 * dt));
   forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
   right.set(-forward.z, 0, forward.x);
   look.set(forward.x * Math.cos(pitch), -Math.sin(pitch), forward.z * Math.cos(pitch));
   head.copy(player.group.position);
   head.y += 1.7 - player.getState().crouchAmount * 0.4 - player.getState().slideAmount * 0.55;
-  peek.update(dt, player, forward, right, game.LT > 0.5 && !player.ammo.reloading);
+  peek.update(dt, player, forward, right, game.LT > 0.5 && !player.ammo.reloading && !player.thrower.busy);
   // Walls pull the camera in: first the shoulder offset, then the distance behind.
   // It changes sides with the gun.
   const across = (0.8 - aim * 0.15) * (1 - 2 * player.getState().shoulder), out = Math.abs(across);
@@ -211,13 +233,15 @@ function update(dt) {
     match.update(dt, player.getState().crouchAmount);
     if (match.over && match.wait <= 0) { sounds.fly(0, 0); menu.show(); return; }   // the match is done
     player.health.update(dt);
+    grenades.update(dt, look, yaw, camera);
     busy = bomb.update(dt, input.use && !starting, camera);
     noticeTime -= dt;
     const left = Math.ceil(match.you.down);
     hud.banner(match.over ? `${result}. MAIN MENU IN ${Math.ceil(match.wait)}` : left > 0 ? `${killer} GOT YOU. BACK IN ${left}` : noticeTime > 0 ? notice : '');
   }
   bombHud.update(bomb, match, camera, canvas.clientWidth, canvas.clientHeight, input.mode === 'gamepad');
-  supply.update(paused ? 0 : dt, player, camera, canvas.clientWidth, canvas.clientHeight, !busy && !match.over);
+  supply.update(paused ? 0 : dt, player, camera, canvas.clientWidth, canvas.clientHeight, !busy && !match.over, grenades.short());
+  nadeHud.update(paused ? 0 : dt, grenades, camera, canvas.clientWidth, canvas.clientHeight, match.you);
   const { heli } = bomb, reach = heli.flying() && !paused ? heli.group.position.distanceTo(camera.position) : 999;
   sounds.fly(Math.max(0, 0.85 / (1 + (reach / 30) ** 2) - 0.02), side(heli.group.position));
   footsteps(dt, paused);
@@ -311,7 +335,7 @@ requestAnimationFrame(frame);
 
 // The arena has to be on screen before anyone can start.
 
-Promise.all([world.ready, bomb.ready]).then(warm).then(() => {
+Promise.all([world.ready, bomb.ready, grenades.ready]).then(warm).then(() => {
   ready = true;
   waiting.style.opacity = 0;
   setTimeout(() => waiting.remove(), 500);

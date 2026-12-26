@@ -39,7 +39,10 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
   const pose = { ...wanted }, rate = { ...wanted }, EASED = Object.keys(EASE);
 
   // Work done with the left hand (grabbing, planting): how far down and forward to bend, and where the hand goes.
-  const act = { drop: 0, lean: 0, reach: 0, at: new THREE.Vector3() };
+  const act = { drop: 0, lean: 0, reach: 0, at: new THREE.Vector3(), shield: false };   // shield: hand over the eyes
+
+  // The arm throwing a grenade, from throw.js; set by the owner. Always the one that works the trigger.
+  const idleArm = { on: 0 }, self = { arm: null }, loose = new THREE.Quaternion();
 
   let rig = null, team = '', phase = 0, time = 0, flinch = 0;
 
@@ -134,7 +137,7 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
     // A braced stance when aiming on the spot.
     bones.body.position.y *= rig.reach;
     bones.body.updateWorldMatrix(false, true);
-    const still = (1 - steps()) * (1 - pose.slide) * (1 - pose.air) * alive, brace = still * Math.max(pose.raise, pose.drop * 1.5);
+    const still = (1 - steps()) * (1 - pose.slide) * (1 - pose.air) * alive, brace = still * Math.max(pose.raise, pose.drop * 1.5, (self.arm?.on ?? 0) * 0.9);
     plant(bones);
     const drop = pose.drop * alive + brace * 0.05;
     const out = pose.peek * alive;
@@ -145,14 +148,15 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
       bones.body.updateWorldMatrix(false, true);
     }
     const aim = pose.raise * alive;
-    turn(bones.abdomen, across, pose.lean * alive + pose.pitch * aim * 0.45 + brace * 0.1);
+    const arm = self.arm ?? idleArm, cast = arm.on * alive;
+    turn(bones.abdomen, across, (cast ? arm.lean : 0) + pose.lean * alive + pose.pitch * aim * 0.45 + brace * 0.1);
     if (out) turn(bones.abdomen, ahead.set(0, 0, 1).applyQuaternion(facing), out * -0.42);
     // Long guns are shot side-on, left shoulder leading; handguns square to the target.
     const blade = weapon.hold.short ? 0 : BLADE * aim * flip;
     // The clips swing the shoulders about; hold them near the stance so both hands can reach.
     shoulders(bones);
     const swing = Math.atan2(rightJoint.z - leftJoint.z, leftJoint.x - rightJoint.x);
-    const twist = -blade - swing * lerp(0.7, 1, aim) * alive;
+    const twist = -blade - swing * lerp(0.7, 1, aim) * alive + (cast ? arm.twist * flip * alive : 0);
     turn(bones.waist, up, twist * 0.5);
     turn(bones.chest, up, twist * 0.5);
     turn(bones.head, up, -twist);
@@ -223,7 +227,7 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
     const { gun, hold } = weapon, r = pose.raise, reload = Math.sin(Math.PI * weapon.ammo.progress);
     shoulders(bones);
     tilt.setFromAxisAngle(sideways, pose.lean);
-    const { root } = weapon, body = root.children[0];
+    const { root } = weapon, body = root.children[0], arm = self.arm ?? idleArm, cast = arm.on;
     if (hold.short) {
       middle.addVectors(rightJoint, leftJoint).multiplyScalar(0.5);
       low.set(-0.03 * flip, -0.22 + pose.drop * 0.2 * (1 - pose.slide), 0.31).applyQuaternion(tilt);
@@ -242,6 +246,8 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
       root.position.lerpVectors(rightJoint, leftJoint, over).add(low.lerp(high, r)).add(v.set(0, -0.03, back).applyQuaternion(root.quaternion));
     }
     // Changing shoulders: out from the chest, muzzle a little up and the gun canted as it crosses.
+    // A throw leaves the gun hanging in the other hand, down and to that side.
+    if (cast) { root.position.x += cast * 0.1 * flip; root.position.y -= cast * 0.1; root.position.z += cast * 0.03; }
     root.position.z += arc * 0.1;
     root.position.y -= arc * 0.03;
     body.rotation.x -= arc * 0.22;
@@ -257,19 +263,52 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
     const grip = hold.short ? HANDGUN : gun.stock ? STOCK : gun.wing ? WING : GRIP;
     FORE.at.set(0, hold.y - reload * 0.1, lerp(hold.z, 0.06, reload));
     FAR.at.copy(FORE.at);
+    const free = over < 0.5 ? bones.right : bones.left;   // the throwing hand
+    if (cast) loose.copy(free.wrist.quaternion);
     hand(bones.right, body, trade(hands[0], grip, FAR, clamp01(over * 1.6 - 0.6), -1));
     hand(bones.left, body, trade(hands[1], FORE, LEFT.get(grip), clamp01(over * 1.6), 1));
+    if (cast) throwArm(free, arm, cast);
     if (act.reach > 0.01) {
       const { upperArm, lowerArm, wrist } = bones.left;
       thigh.copy(upperArm.quaternion);
       shin.copy(lowerArm.quaternion);
       palm.copy(wrist.quaternion);
-      reach(upperArm, lowerArm, wrist, act.at, pole.set(1, 0.1, -0.3).applyQuaternion(facing));
+      reach(upperArm, lowerArm, wrist, act.at, pole.set(1, act.shield ? 0.5 : 0.1, act.shield ? 0.4 : -0.3).applyQuaternion(facing));
       upperArm.quaternion.slerp(thigh, 1 - act.reach);
       lowerArm.quaternion.slerp(shin, 1 - act.reach);
+      if (act.shield) setWorldQuaternion(wrist, basis(fingers.set(-1, 0.12, -0.12).applyQuaternion(facing), thumb.set(0, -1, 0.1).applyQuaternion(facing), q).multiply(bones.left.grasp));
       wrist.quaternion.slerp(palm, 1 - act.reach);
       upperArm.updateWorldMatrix(false, true);
     }
+  }
+
+  // Swings the arm to where throw.js wants the hand, and says where that leaves the grenade.
+  function throwArm(s, arm, cast) {
+    thigh.copy(s.upperArm.quaternion);
+    shin.copy(s.lowerArm.quaternion);
+    palm.copy(s.wrist.quaternion);
+    target.copy(over < 0.5 ? rightJoint : leftJoint).add(v.set(arm.at.x * flip, arm.at.y, arm.at.z));
+    group.localToWorld(target);
+    reach(s.upperArm, s.lowerArm, s.wrist, target, pole.set(-flip, -0.45, -0.35).applyQuaternion(facing));
+    s.wrist.quaternion.copy(loose);
+    s.upperArm.quaternion.slerp(thigh, 1 - cast);
+    s.lowerArm.quaternion.slerp(shin, 1 - cast);
+    s.wrist.quaternion.slerp(palm, 1 - cast);
+    s.upperArm.updateWorldMatrix(false, true);
+    // In the curl of the fingers, standing up out of the fist.
+    s.wrist.getWorldQuaternion(q).multiply(tilt.copy(s.grasp).invert());
+    v.set(0, 0.085, 0.045 * -flip).applyQuaternion(q);
+    s.wrist.getWorldPosition(arm.palm).add(v);
+    arm.turn.copy(q).multiply(tilt.setFromAxisAngle(ahead.set(0, 0, 1), -Math.PI / 2));
+    // The other hand comes off the gun to pull the pin.
+    if (arm.pull < 0.01) return;
+    const o = s === rig.bones.right ? rig.bones.left : rig.bones.right;
+    thigh.copy(o.upperArm.quaternion); shin.copy(o.lowerArm.quaternion); palm.copy(o.wrist.quaternion);
+    target.copy(arm.palm).add(v.set(0.07 * flip, 0.03, 0.02).applyQuaternion(facing));
+    reach(o.upperArm, o.lowerArm, o.wrist, target, pole.set(flip, -0.8, 0).applyQuaternion(facing));
+    const k = 1 - arm.pull * cast;
+    o.upperArm.quaternion.slerp(thigh, k); o.lowerArm.quaternion.slerp(shin, k); o.wrist.quaternion.slerp(palm, k);
+    o.upperArm.updateWorldMatrix(false, true);
   }
 
   // Where a pack sits: between the shoulder blades, square to the shoulders and the spine. False until loaded.
@@ -343,5 +382,6 @@ export function createSoldier(weapon, look = 0, side = 'blue') {
     });
   }
 
-  return { group, contact, pose: wanted, animate, flash, setUniform, act, back };
+  Object.assign(self, { group, contact, pose: wanted, animate, flash, setUniform, act, back });
+  return self;
 }

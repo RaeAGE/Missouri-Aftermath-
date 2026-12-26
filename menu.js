@@ -1,4 +1,5 @@
 // Main screen: pick a colour and a gun, read its numbers, start. Works with pad, keyboard and mouse.
+import { nadeIcon } from './nadehud.js';
 import { SIDES } from './emblems.js';
 import { GUNS, KINDS } from './guns.js';
 
@@ -21,12 +22,16 @@ const STATS = [
   ['Reload', (g) => `${g.reload} sec`, (g) => 1 - (g.reload - 0.8) / 3],
 ];
 
+// Everyone carries one grenade and two of these.
+const GEAR = [['flash', '2 FLASHBANGS', 2], ['smoke', '2 SMOKES', 1]];
+
 export function createMenu(root, { onChange, onStart, onTest, onMove }) {
-  const pick = { team: 'blue', gun: GUNS[5], mode: 'bomb' };
+  const pick = { team: 'blue', gun: GUNS[5], mode: 'bomb', gear: 'flash' };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY)) || {};
     if (SIDES.some(([id]) => id === saved.team)) pick.team = saved.team;
     if (MODES.some(([id]) => id === saved.mode)) pick.mode = saved.mode;
+    if (GEAR.some(([id]) => id === saved.gear)) pick.gear = saved.gear;
     pick.gun = GUNS.find((g) => g.model === saved.gun) || pick.gun;
   } catch { /* storage blocked or corrupt: keep defaults */ }
 
@@ -61,10 +66,12 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
     add(el, 'span', '', label);
     return el;
   });
+  const gearRow = row('gear');
+  const gears = GEAR.map(([id, label, icon]) => { const el = button(gearRow, '', '', () => { row0(2); choose(pick.team, pick.gun, pick.mode, id); }); el.innerHTML = nadeIcon(icon); add(el, 'span', '', label); return el; });
   const kindRow = row('kinds');
-  const kinds = ORDER.map((kind) => button(kindRow, '', KINDS[kind].label, () => { row0(2); choose(pick.team, firstOf(kind)); }));
+  const kinds = ORDER.map((kind) => button(kindRow, '', KINDS[kind].label, () => { row0(3); choose(pick.team, firstOf(kind)); }));
   const gunRow = row('guns');
-  const cards = GUNS.map((gun) => button(gunRow, '', gun.name, () => { row0(3); choose(pick.team, gun); }));
+  const cards = GUNS.map((gun) => button(gunRow, '', gun.name, () => { row0(4); choose(pick.team, gun); }));
 
   const panel = add(root, 'div', 'menu-stats');
   const lines = STATS.map(([name]) => {
@@ -92,6 +99,7 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
   function render() {
     const { gun, team } = pick;
     rows.forEach((el, i) => el.classList.toggle('selected', i === selected));
+    GEAR.forEach(([id], i) => gears[i].classList.toggle('on', id === pick.gear));
     MODES.forEach(([id], i) => modes[i].classList.toggle('on', id === pick.mode));
     SIDES.forEach(([id], i) => teams[i].classList.toggle('on', id === team));
     ORDER.forEach((kind, i) => kinds[i].classList.toggle('on', kind === gun.kind));
@@ -111,14 +119,15 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
     shots.textContent = need === far ? `${need} body ${need > 1 ? 'shots' : 'shot'} to win` : `${need} body ${need > 1 ? 'shots' : 'shot'} close, ${far} far`;
   }
 
-  function choose(team, gun, mode = pick.mode) {
-    const changed = team !== pick.team || gun !== pick.gun || mode !== pick.mode;
+  function choose(team, gun, mode = pick.mode, gear = pick.gear) {
+    const changed = team !== pick.team || gun !== pick.gun || mode !== pick.mode || gear !== pick.gear;
+    pick.gear = gear;
     pick.mode = mode;
     pick.team = team;
     pick.gun = gun;
     render();
     if (!changed) return;
-    try { localStorage.setItem(KEY, JSON.stringify({ team, gun: gun.model, mode })); } catch { /* not saved */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ team, gun: gun.model, mode, gear })); } catch { /* not saved */ }
     onMove?.();
     onChange(pick);
   }
@@ -168,8 +177,9 @@ export function createMenu(root, { onChange, onStart, onTest, onMove }) {
       const by = step === 4 ? 1 : -1;
       if (selected === 0) choose(pick.team, pick.gun, pick.mode === 'bomb' ? 'tdm' : 'bomb');
       else if (selected === 1) choose(pick.team === 'blue' ? 'red' : 'blue', pick.gun);
-      else if (selected === 2) nextKind(by);
-      else if (selected === 3) choose(pick.team, cycle(siblings(), pick.gun, by));
+      else if (selected === 2) choose(pick.team, pick.gun, pick.mode, pick.gear === 'flash' ? 'smoke' : 'flash');
+      else if (selected === 3) nextKind(by);
+      else if (selected === 4) choose(pick.team, cycle(siblings(), pick.gun, by));
     }
     const side = input.LB || input.RB;
     if (side && !sideHeld) nextKind(input.RB ? 1 : -1);

@@ -18,6 +18,7 @@ export function createBrain(world, health, nav, cover, side) {
   let lane = 0, think = 0, grace = 0;
   let lost = 0, strafeTime = 0, halt = 0, dipTime = 0, coverTime = 0, coverWait = 0, moveWait = 0;
   let peeking = 0, peekStep = 0, peekOut = false, quiet = 0, pushWait = 0, lastHp = health.maxHp;
+  let blind = 0, flee = 0, fleeX = 0, fleeZ = 0;   // dazzled; running from a grenade
   let flankLeg = 0, slideTime = 0, opening = true;
   // What the team wants of this bot (see squad.js). urgent: do not stop to fight. hold: stay still, hands busy.
   const task = { on: false, x: 0, z: 0, y: 0, urgent: false, hold: false, near: 1 };
@@ -29,7 +30,7 @@ export function createBrain(world, health, nav, cover, side) {
   function sight(from, x, y, z) {
     dir.set(x, y, z).sub(from);
     const distance = dir.length();
-    return world.raycast(from, dir.normalize(), distance, normal) >= distance;
+    return world.raycast(from, dir.normalize(), distance, normal) >= distance && !world.veil(from.x, from.y, from.z, x, y, z);
   }
 
   // Heads for a path node near this part of a lane. The middle lane sometimes means the deck above it.
@@ -87,6 +88,13 @@ export function createBrain(world, health, nav, cover, side) {
     pushWait = 8;
     if (Math.random() < 0.35) lane = [Math.random() < 0.5 ? 1 : 3, Math.random() < 0.6 ? 0 : 2, 1, 0][lane];   // to a neighbour
     advance(pos, THREE.MathUtils.clamp(seen.z + between(-6, 6), -HALF_Z + 14, HALF_Z - 14));
+  }
+
+  function dazzle(seconds) { blind = Math.max(blind, seconds); }
+  function dodge(x, z) {
+    const dx = at.x - x, dz = at.z - z, long = Math.hypot(dx, dz) || 1;
+    if (task.hold || blind > 0) return;
+    fleeX = dx / long; fleeZ = dz / long; flee = 1.1;
   }
 
   // Line of sight and state changes, ten times a second.
@@ -208,6 +216,20 @@ export function createBrain(world, health, nav, cover, side) {
       think += THINK;
       decide(pos, player, chest, ammo, foe);
     }
+    blind -= dt;
+    if (blind > 0 && !task.hold) {   // cannot see: ducks and waits it out
+      out.sees = false; out.shots = 0; out.crouch = blind < 2.2; lost += dt;
+      legs.settle(pos, dt);
+      return;
+    }
+    if ((flee -= dt) > 0) {
+      out.crouch = false; out.shots = 0;
+      move(pos, pos.x + fleeX * 3, pos.z + fleeZ * 3, dt, SPRINT);
+      out.face = Math.atan2(fleeX, fleeZ);
+      legs.settle(pos, dt);
+      if (flee < dt) goTo(pos, legs.goal.x, legs.goal.z, legs.goal.y);
+      return;
+    }
     if (out.state === ENGAGE) fight(pos, dt, player, foe);
     else if (out.state === COVER) {
       coverTime += dt;
@@ -240,6 +262,7 @@ export function createBrain(world, health, nav, cover, side) {
     grace = GRACE;
     think = lost = strafeTime = halt = dipTime = coverTime = coverWait = moveWait = peeking = quiet = 0;
     pushWait = 4;
+    blind = flee = 0;
     slideTime = 0;
     opening = true;
     lastHp = health.maxHp;
@@ -262,5 +285,10 @@ export function createBrain(world, health, nav, cover, side) {
     Object.assign(out, { sees: false, shots: 0, wait: Math.max(out.wait, REACTION) });
   }
 
-  return { out, update, reset, retarget, assign, burstPause: () => between(0.3, 0.65) };
+  return {
+    out, update, reset, retarget, assign, dazzle, dodge, blinded: () => blind,
+    // Free to throw something, and on the trail of someone out of sight.
+    free: () => !task.hold && !task.urgent && blind <= 0 && flee <= 0, hunting: () => !out.sees && lost > 0.5 && lost < 7 && out.state !== DOWN && out.state !== PATROL,
+    burstPause: () => between(0.3, 0.65),
+  };
 }

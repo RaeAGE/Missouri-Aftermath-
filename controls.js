@@ -24,6 +24,8 @@ export function createControls(canvas) {
     slideTap: false,          // true for one frame on a quick double-tap of B / C
     reloadPressed: false,     // true for one frame per X / R press
     swapPressed: false,       // true for one frame per right stick click / V press
+    nade: false, nadePressed: false,   // RB / G: hold to aim a grenade, let go to throw
+    tac: false, tacPressed: false,     // LB / F: the same for a flashbang or smoke
     use: false,               // held X / R: plant or defuse
     menuPressed: false,       // true for one frame per Menu / Start or P press
     confirmPressed: false,    // true for one frame per A or Enter press
@@ -209,6 +211,11 @@ export function createControls(canvas) {
     reloadWasDown = state.use = reloadDown;
     state.swapPressed = state.R3 && !swapWasDown;
     swapWasDown = state.R3;
+    const nade = held('grenade') || (!!pad && down(pad, BUTTONS.RB)), tac = held('tactical') || (!!pad && down(pad, BUTTONS.LB));
+    state.nadePressed = nade && !state.nade;
+    state.nade = nade;
+    state.tacPressed = tac && !state.tac;
+    state.tac = tac;
     if (tapped.debug || (viewDown && !viewWasDown)) state.toggleDebug = true;
     viewWasDown = viewDown;
     for (const id in tapped) tapped[id] = false;

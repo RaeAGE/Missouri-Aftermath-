@@ -13,8 +13,8 @@ export function createSupply(screen, on) {
 
   function hide() { supply.progress = 0; screen.show(mark, false); screen.show(prompt, false); }
 
-  function update(dt, player, camera, width, height, free) {
-    const { ammo, health, group: { position } } = player, short = ammo.reserve < ammo.full;
+  function update(dt, player, camera, width, height, free, more) {
+    const { ammo, health, group: { position } } = player, short = ammo.reserve < ammo.full || more;
     if (health.hp <= 0 || !free || !short) { hide(); return; }
     let best = Infinity;
     for (let i = 0; i < SUPPLY.length; i++) {
@@ -27,7 +27,7 @@ export function createSupply(screen, on) {
     screen.show(prompt, here);
     if (here) bar.style.transform = `scaleX(${supply.progress.toFixed(3)})`;
     // Pointed out when you are close to one, or down to your last magazine.
-    if (!here && (best < SHOW || ammo.reserve <= ammo.size)) screen.pin(mark, x, 1.35, z, camera, position, width, height, 'AMMO');
+    if (!here && (best < SHOW || ammo.reserve <= ammo.size && ammo.reserve < ammo.full)) screen.pin(mark, x, 1.35, z, camera, position, width, height, 'AMMO');
     else screen.show(mark, false);
   }
   return supply;

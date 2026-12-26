@@ -131,5 +131,6 @@ export function createWorld(scene, renderer) {
     }
     shadows?.render(focus);
   }
-  return { prepare, burn: props.burn, collide, raycast, spawns: SPAWNS, nodes: NODES, ready: Promise.all([models, sky.ready, loaded]) };
+  // `veil` is replaced by smokescreen.js: whether smoke hides one point from another.
+  return { prepare, veil: () => false, toSun: sky.toSun, burn: props.burn, collide, raycast, spawns: SPAWNS, nodes: NODES, ready: Promise.all([models, sky.ready, loaded]) };
 }

@@ -15,7 +15,7 @@ const other = (team) => (team === 'blue' ? 'red' : 'blue');
 export function createBomb(scene, world, match, on) {
   const heli = createHelicopter(scene), pack = createBackpack(scene), fire = createExplosion(scene), squad = createSquad(world, match);
   const at = pack.bag.position, seenAt = new THREE.Vector3(), eye = new THREE.Vector3();
-  const bomb = { phase: 'off', carrier: null, owner: null, worker: null, busy: false, progress: 0, left: 0, at, seenAt, pings: 0, site: null, ready: Promise.all([heli.ready, pack.ready]), start, stop, update, downed, canWork, heli };
+  const bomb = { phase: 'off', carrier: null, owner: null, worker: null, busy: false, progress: 0, left: 0, at, seenAt, pings: 0, site: null, ready: Promise.all([heli.ready, pack.ready]), start, stop, update, downed, canWork, heli, fire };
   let time = 0, grab = -1, orders = 0, ping = 0, blink = 0, lastDrop = -1, dust = 0, usedBy = null, defuser = null, rest = 0;
   const stoodAt = new THREE.Vector3();
 

@@ -8,5 +8,7 @@
 - `town/road_*`, `town/sack_*`, `town/hesco_*`: Asphalt022 and Fabric028 by ambientCG (https://ambientcg.com). CC0 1.0. The wire mesh was added for this project.
 - `town/kit.glb.gz` from OpenGameArt (https://opengameart.org), CC0 1.0: Abrams tank, Mac truck, Soviet military off-road vehicle, Destroyed City Assets, Simple Sandbags, Simple Tank Trap, Industrial Extension Packs 1 and 4 (tanks). Rescaled, repainted, simplified; the truck's canvas, containers, dirt barriers, rubble and power poles were made for this project.
 - `town/light.webp`, `town/sun.webp`, `town/camo_a.webp`: generated for this project.
+- `grenades/grenades.glb`: "High Poly Grenades (Flashbang, Frag-Grenade, Smoke-Grenade)" from OpenGameArt (https://opengameart.org/content/high-poly-grenades-flashbang-frag-grenade-smoke-grenade-no-textures), CC0 1.0. Simplified, painted, levers separated.
+- `sounds/` throw: SFX Kit by Wyzowl, CC0 1.0. `sounds/` frag, flash, ringing, hiss, clink, pin: made for this project.
 - `bomb/heli.glb`, `bomb/heli_a.webp` and `sounds/rotor`: the MH-60 Black Hawk and its rotor recordings from the FlightGear UH-60 (https://github.com/FGMEMBERS/UH-60) by Emmanuel Baranger, Garry Brown, StuartC, Reagan Thomas, Maik Justus, Geed, Anders Gidenstam and Hitoshi Uchida. GPL v2 or later: the licence is in `bomb/LICENSE-FlightGear-UH60.txt` and must stay with them. Converted to glTF, simplified, side door opened, sounds mixed and looped.
 - `bomb/bag.glb`, `bomb/fabric_*` and `sounds/` boom, beep, armed, defused, grab, chute: made for this project.

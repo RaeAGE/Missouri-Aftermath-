@@ -22,11 +22,11 @@
   <script>
     // Every release gets a new BUILD, so browsers can never mix old saved files with new ones.
     (function () {
-      var BUILD = '20261226a', cdn = 'https://cdn.jsdelivr.net/npm/three@0.170.0/';
-      var files = 'arena backpack binds bomb bombhud bots bounds brain contact controls cover effects emblems explosion ' +
-      'flash graphics guns health helicopter hud ik keymenu layout legs markings match materials menu nav ' +
-      'nodes peek player post props quality rig ruins settings shadows shapes skins sky smoke soldier sounds squad supply ' +
-      'threats town trim walls weapon world';
+      var BUILD = '20261226b', cdn = 'https://cdn.jsdelivr.net/npm/three@0.170.0/';
+      var files = 'arena backpack binds bomb bombhud bots bounds brain burst contact controls cover effects emblems explosion flight ' +
+      'flash graphics grenades guns health helicopter hud ik keymenu layout legs markings match materials menu nadehud nav ' +
+      'nodes peek player post props quality rig ruins settings shadows shapes skins sky smoke smokescreen soldier sounds squad supply ' +
+      'threats throw town trim walls weapon world';
       var imports = { three: cdn + 'build/three.module.js', 'three/addons/': cdn + 'examples/jsm/' };
       files.split(' ').forEach(function (name) { imports['./' + name + '.js'] = './' + name + '.js?v=' + BUILD; });
       document.write('<link rel="stylesheet" href="styles.css?v=' + BUILD + '">' +

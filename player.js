@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { createWeapon } from './weapon.js';
 import { createSoldier } from './soldier.js';
+import { createThrow } from './throw.js';
 import { createHealth } from './health.js';
 
 const SPEED = { walk: 5.5, sprint: 9, crouch: 2.8, aim: 3.5 };
@@ -25,7 +26,8 @@ export function createPlayer({ collide } = {}) {
   const model = createSoldier(weapon);
   const health = createHealth();
   let fall = 0, hit = 0, lastHp = health.hp;
-  const { group, pose } = model;
+  const { group, pose } = model, thrower = createThrow();
+  model.arm = thrower.arm;
   group.rotation.y = Math.PI;
   let combat = 0, raise = 0, fired = false;
 
@@ -76,7 +78,7 @@ export function createPlayer({ collide } = {}) {
       state.crouching = true;
     }
 
-    const reloading = weapon.ammo.reloading;
+    const reloading = weapon.ammo.reloading || thrower.busy;   // hands full either way
     state.aiming = input.LT > 0.5 && !reloading;
     const firing = input.RT > 0.4 && !reloading;
     combat = reloading ? 0 : firing || state.aiming ? 0.7 : Math.max(0, combat - dt);
@@ -84,7 +86,7 @@ export function createPlayer({ collide } = {}) {
     const latched = state.sprinting && input.mode === 'gamepad' && !state.crouching;
     // Coming out of a slide, holding forward is enough to keep sprinting.
     if (input.moveY <= 0.5 || state.aiming || firing || state.crouching) carry = false;
-    state.sprinting = pushing && !state.sliding && !state.aiming && !firing && (input.L3 || latched || carry);
+    state.sprinting = pushing && !state.sliding && !state.aiming && !firing && !thrower.busy && (input.L3 || latched || carry);
     if (state.sprinting) state.crouching = false;
 
     const max = state.crouching ? SPEED.crouch : state.aiming ? SPEED.aim : state.sprinting ? SPEED.sprint : SPEED.walk;
@@ -124,7 +126,7 @@ export function createPlayer({ collide } = {}) {
     }
 
     // Turn to face travel, or stay locked to the camera while aiming.
-    const facing = state.aiming || combat > 0;
+    const facing = state.aiming || combat > 0 || thrower.busy;
     if (facing || pushing) {
       const want = facing ? cameraYaw + Math.PI : Math.atan2(wish.x, wish.z);
       const diff = Math.atan2(Math.sin(want - group.rotation.y), Math.cos(want - group.rotation.y));
@@ -172,14 +174,15 @@ export function createPlayer({ collide } = {}) {
 
   // Low-ready by default, raised to the shoulder to aim or fire.
   function hold(dt, input, pitch) {
-    if (input.swapPressed && !weapon.ammo.reloading) state.left = !state.left;
+    if (input.swapPressed && !weapon.ammo.reloading && !thrower.busy) state.left = !state.left;
     swap = THREE.MathUtils.clamp(swap + (state.left ? dt : -dt) / SWAP, 0, 1);
     state.shoulder = smooth(swap);
     const handing = swap > 0.12 && swap < 0.88;   // no hand on the trigger
+    thrower.update(dt, input[thrower.key]);
     raise += ((combat > 0 ? 1 : 0) - raise) * ease(18, dt);
     const stride = state.grounded ? state.speed / SPEED.walk : 0;
-    fired = weapon.update(dt, input.RT > 0.4 && raise > 0.6 && !handing, state.aiming ? 1 : 0,
-      stride, time * 9 * Math.min(stride, 1.4), time, input.reloadPressed);
+    fired = weapon.update(dt, input.RT > 0.4 && raise > 0.6 && !handing && !thrower.busy, state.aiming ? 1 : 0,
+      stride, time * 9 * Math.min(stride, 1.4), time, input.reloadPressed && !thrower.busy);
 
     // Travel as seen by the soldier, so it can run backwards and sideways.
     const sin = Math.sin(group.rotation.y), cos = Math.cos(group.rotation.y);
@@ -223,6 +226,7 @@ export function createPlayer({ collide } = {}) {
     primed = carry = false;
     slideWait = coyote = buffer = combat = raise = fall = 0;
     fired = false;
+    thrower.stop();
     hit = 0;
     weapon.refill();
     health.reset();
@@ -231,6 +235,6 @@ export function createPlayer({ collide } = {}) {
 
   return {
     group, update, reset, health, getState: () => state, muzzle: weapon.muzzle, ammo: weapon.ammo,
-    hasFired: () => fired, resupply: weapon.resupply, setGun: weapon.setGun, setUniform: model.setUniform, soldier: model,
+    thrower, hasFired: () => fired, resupply: weapon.resupply, setGun: weapon.setGun, setUniform: model.setUniform, soldier: model,
   };
 }
