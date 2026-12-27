@@ -27,8 +27,15 @@ const effects = createEffects(scene, world);
 const sounds = createSounds();
 const hud = createHud({ onReload: (seconds, rounds) => sounds.reload(seconds, menu.pick.gun, rounds) });
 
-const waiting = document.getElementById('loading');
-loading.onProgress = (url, done, total) => waiting.style.setProperty('--done', `${Math.round(done / Math.max(total, 60) * 100)}%`);
+const waiting = document.getElementById('loading'), percent = waiting.querySelector('em');
+// Never goes backwards as more files are found, and only says 100% once the game is ready to play.
+let loadedShare = 0;
+function showLoaded(share) {
+  loadedShare = Math.max(loadedShare, share);
+  waiting.style.setProperty('--done', loadedShare);
+  percent.textContent = `${Math.round(loadedShare * 100)}%`;
+}
+loading.onProgress = (url, done, total) => showLoaded(Math.min(0.99, done / Math.max(total, 60)));
 
 const controls = createControls(canvas);
 const input = controls.state;
@@ -337,6 +344,7 @@ requestAnimationFrame(frame);
 
 Promise.all([world.ready, bomb.ready, grenades.ready]).then(warm).then(() => {
   ready = true;
+  showLoaded(1);
   waiting.style.opacity = 0;
   setTimeout(() => waiting.remove(), 500);
 });

@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <title>Satchel Run</title>
+  <link rel="preload" as="image" href="assets/loading/drop.webp" fetchpriority="high">
+  <link rel="preload" as="font" type="font/woff" href="assets/loading/title.woff" crossorigin>
+  <link rel="preload" as="font" type="font/woff" href="assets/loading/text.woff" crossorigin>
   <script>
     // Classic script so errors are caught even if a module or the CDN fails to load.
     (function () {
@@ -22,7 +25,7 @@
   <script>
     // Every release gets a new BUILD, so browsers can never mix old saved files with new ones.
     (function () {
-      var BUILD = '20261226g', cdn = 'https://cdn.jsdelivr.net/npm/three@0.170.0/';
+      var BUILD = '20261226h', cdn = 'https://cdn.jsdelivr.net/npm/three@0.170.0/';
       var files = 'arena backpack binds bomb bombhud bots bounds brain burst contact controls cover effects emblems explosion flight ' +
       'flash graphics grenades guns health helicopter hits hud ik keymenu layout legs markings match materials menu nadehud nav ' +
       'nodes peek player post props quality rig ruins settings shadows shapes skins sky smoke smokescreen soldier sounds squad stunts supply ' +
@@ -47,7 +50,7 @@
   <div id="hud"><div id="hurt"></div><div id="threats"></div><div id="bomb"></div><div id="spread"></div><div id="crosshair"></div><div id="marker"></div><div id="health"><span id="health-text">100</span><div id="health-track"><div id="health-bar"></div></div><div id="stamina"><div id="stamina-bar"></div></div></div><div id="score"><span class="you">TEAM <b id="score-you">0</b></span><span class="bot"><b id="score-bot">0</b> ENEMY</span></div><div id="feed"></div><div id="banner"></div><div id="ammo"><div id="ammo-gun"></div><span id="ammo-mag"></span> <span id="ammo-reserve"></span><div id="ammo-status">RELOADING</div><div id="ammo-bar"></div></div><div id="settings"></div></div>
   <div id="menu"></div>
   <div id="sound-hint" hidden>SOUND IS OFF: click, tap or press any key once to turn it on</div>
-  <div id="loading"><b>SATCHEL RUN</b><span>Loading</span><i></i></div>
+  <div id="loading"><img src="assets/loading/drop.webp" alt=""><b>SATCHEL RUN</b><span>First team to three explosions wins.</span><em>0%</em><i></i></div>
 
   <script>if (window.__bootError) document.getElementById('hud-error').textContent = window.__bootError;</script>
 </body>

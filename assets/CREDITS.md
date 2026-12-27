@@ -17,3 +17,4 @@
 - `bomb/heli.glb`, `bomb/heli_a.webp` and `sounds/rotor`: the MH-60 Black Hawk and its rotor recordings from the FlightGear UH-60 (https://github.com/FGMEMBERS/UH-60) by Emmanuel Baranger, Garry Brown, StuartC, Reagan Thomas, Maik Justus, Geed, Anders Gidenstam and Hitoshi Uchida. GPL v2 or later: the licence is in `bomb/LICENSE-FlightGear-UH60.txt` and must stay with them. Converted to glTF, simplified, side door opened, sounds mixed and looped.
 - `bomb/bag.glb`, `bomb/fabric_*` and `sounds/` boom, beep, armed, defused, grab, chute: made for this project.
 - `holes.webp`: bullet holes, made for this project.
+- `loading/drop.webp`: a picture of this game, made for this project. `loading/title.woff`: Big Shoulders, `loading/text.woff`: Barlow Condensed, both SIL Open Font License 1.1, cut down to the letters used; the licences are beside them.
