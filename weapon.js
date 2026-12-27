@@ -38,7 +38,10 @@ export function createWeapon(mine = true) {
     mesh.material = shape.material;
     mesh.scale.setScalar(scale);
     mesh.visible = true;
-    muzzle.position.set(0, shape.userData.muzzle * scale, box.max.z * scale);
+    // `sink`: how far the model sits down into the hand, in its own units.
+    const sink = weapon.gun.sink ?? 0;
+    mesh.position.y = -sink * scale;
+    muzzle.position.set(0, (shape.userData.muzzle - sink) * scale, box.max.z * scale);
   }
 
   function setGun(gun) {

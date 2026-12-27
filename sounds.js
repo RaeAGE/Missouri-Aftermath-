@@ -4,7 +4,8 @@ const NAMES = [
   'pistol1', 'pistol2', 'revolver1', 'hit', 'head', 'wall', 'click', 'step1', 'step2', 'step3', 'step4',
   'rotor', 'boom', 'beep', 'armed', 'defused', 'grab', 'chute',
   'rifle_out', 'rifle_in', 'rifle_bolt', 'pistol_out', 'pistol_in', 'pistol_rack', 'shell1', 'shell2', 'shell3', 'shotgun_rack', 'wheel_open', 'wheel_round', 'wheel_close', 'ammo',
-  'frag', 'flash', 'ringing', 'hiss', 'clink', 'pin', 'throw',
+  'frag', 'flash', 'ringing', 'hiss', 'pin2', 'toss', 'nade_hard1', 'nade_hard2', 'nade_hard3', 'nade_hard4', 'nade_soft1', 'nade_soft2', 'nade_metal1', 'nade_metal2', 'nade_roll',
+  'can_hard1', 'can_hard2', 'can_hard3', 'can_hard4', 'can_roll',
 ];
 
 export function createSounds() {
@@ -74,9 +75,9 @@ export function createSounds() {
   }
 
   // Anything out in the world: quieter and duller with distance.
-  function place(name, volume, distance, side) {
+  function place(name, volume, distance, side, pitch = 1) {
     const near = 1 / (1 + (distance / 14) ** 1.5);
-    if (volume * near > 0.01) play(name, volume * near, 0, 1, distance > 20 ? Math.max(700, 9000 - distance * 130) : 0, side);
+    if (volume * near > 0.01) play(name, volume * near, 0, pitch, distance > 20 ? Math.max(700, 9000 - distance * 130) : 0, side);
   }
 
   // The helicopter: one looping recording whose level, tone and side follow it. Zero volume ends it.

@@ -16,10 +16,10 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const READY = vec(0.1, -0.03, 0.17), AIM = vec(0.01, 0.05, 0.13), CARRY = { dip: 0.78, turn: 0.93 };
 // Hands. Wrist offset, fingers and thumb are in the gun's space, the elbow's pull in the soldier's.
-const GRIP = { at: vec(0, -0.01, -0.005), wrist: vec(-0.045, 0.02, -0.062), fingers: vec(0.2, -0.3, 1), thumb: vec(0, 1, 0), elbow: vec(-1, -1.1, -0.45) };
+const GRIP = { at: vec(0, -0.01, -0.005), wrist: vec(-0.043, 0.038, -0.056), fingers: vec(0.2, -0.3, 1), thumb: vec(0, 1, 0), elbow: vec(-1, -1.1, -0.45) };
 const HANDGUN = { ...GRIP, wrist: vec(-0.045, 0.035, -0.075) };
-const WING = { ...GRIP, wrist: vec(-0.055, 0.015, -0.062), fingers: vec(0.6, -0.2, 1), elbow: vec(-1, 0.9, 0.2) };   // elbow out, clear of a rear magazine
-const STOCK = { at: vec(0, -0.01, -0.005), wrist: vec(-0.055, 0.015, -0.07), fingers: vec(0.15, -0.25, 1), thumb: vec(0.2, 1, 0), elbow: vec(-1, -0.7, -0.2) };
+const WING = { ...GRIP, wrist: vec(-0.05, 0.036, -0.056), fingers: vec(0.35, -0.25, 1), elbow: vec(-1, -0.25, -0.1) };   // elbow out to the side, clear of a rear magazine
+const STOCK = { at: vec(0, -0.01, -0.005), wrist: vec(-0.052, 0.032, -0.07), fingers: vec(0.15, -0.25, 1), thumb: vec(0.2, 1, 0), elbow: vec(-1, -0.7, -0.2) };
 const FORE = { at: vec(0, 0, 0), wrist: vec(0.055, -0.035, -0.02), fingers: vec(-1, 0.25, 0.3), thumb: vec(0, 0, 1), elbow: vec(1, -1, 0) };
 const mirror = ({ at, wrist, fingers, thumb, elbow }) => ({ at: at.clone(), wrist: wrist.clone().setX(-wrist.x), fingers: fingers.clone().setX(-fingers.x), thumb: thumb.clone().setX(-thumb.x), elbow: elbow.clone().setX(-elbow.x) });
 // The same grips for the gun on the left shoulder.

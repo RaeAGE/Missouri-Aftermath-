@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 
 export const GRAVITY = 15, SPEED = 20.5, SIZE = 0.05;
+const ROLL = 3.4;
 const dir = new THREE.Vector3(), normal = new THREE.Vector3();
+export const struckAt = normal;   // which way the last thing hit was facing
 
 // Moves `p` by `v` for `dt`. Returns the speed of a bounce, or 0. Slow ones on flat ground roll to a stop.
 export function fly(world, p, v, dt) {
@@ -18,8 +20,8 @@ export function fly(world, p, v, dt) {
     const into = v.dot(normal);
     if (into >= 0) { p.addScaledVector(normal, 0.01); break; }
     struck = Math.max(struck, -into);
-    // Loses more along its path than off it, as metal does on broken ground.
-    v.addScaledVector(normal, -into).multiplyScalar(normal.y > 0.6 ? 0.72 : 0.62);
+    // Loses more along its path than off it, as metal does on broken ground; one that is only rolling slows bit by bit.
+    v.addScaledVector(normal, -into).multiplyScalar(-into < 0.9 && normal.y > 0.6 ? Math.exp(-ROLL * dt) : normal.y > 0.6 ? 0.72 : 0.62);
     v.addScaledVector(normal, -into * (-into > 1.6 ? 0.36 : 0));
     left -= left * Math.max(0, hit - SIZE) / far;
     p.addScaledVector(normal, 0.004);

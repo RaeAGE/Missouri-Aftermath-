@@ -1,4 +1,4 @@
-// Misery's materials, by the names used in assets/town/kit.glb and trim.js. Pictures are in assets/town/.
+// Misery's materials, by the names used in assets/town/kit2.glb and trim.js. Pictures are in assets/town/.
 import * as THREE from 'three';
 
 export function recipes({ surface, lit, glow, texture }) {
@@ -6,10 +6,14 @@ export function recipes({ surface, lit, glow, texture }) {
   const skin = (file, { paint = file, ...rest } = {}) => surface(file, { paint, metal: 0, ...rest });
   const painted = (color, extra) => skin('paint', { paint: 'steelpaint', metal: 0.15, color, ...extra });
   const box = (color) => skin('box', { metal: 0.12, color });
+  // Vehicles carry their own colours, dirt and shade in the mesh; the pictures add only the grain.
+  const baked = (file, { rough = 1, ...rest }) => { const m = skin(file, rest); m.vertexColors = true; m.roughness = rough; return m; };
   const plain = (name) => () => skin(name);
   return {
     // Vehicles and army paint.
     camo: () => skin('paint', { paint: 'camo', metal: 0.1 }), olive: () => painted(0x6c6c48), canvas: () => skin('sack', { color: 0x8f8d62 }), paint: () => painted(0x5f5e48),
+    hull: () => baked('paint', { paint: 'steelpaint', lift: 3.1, rough: 1.5 }), tarp: () => baked('sack', { color: 0x9cacff, lift: 13 }), char: () => baked('rust', { lift: 2.4 }),
+    pane: () => lit(new THREE.MeshPhysicalMaterial({ color: 0x090d0e, roughness: 0.2, metalness: 0, specularIntensity: 0.3 })),
     gunmetal: () => painted(0x2c2b29, { metal: 0.4 }), rubber: () => skin('tyre', { color: 0x9a948a }), track: () => skin('rust', { metal: 0.4, color: 0x5d564e }), burnt: () => skin('rust', { color: 0x57483e }),
     glassy: () => lit(new THREE.MeshStandardMaterial({ color: 0x0d1416, roughness: 0.12, metalness: 0.5 })),
     // Containers.

@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SITES } from './arena.js';
 import { createBurst } from './burst.js';
-import { GRAVITY, SPEED, createArc, fly, launch } from './flight.js';
+import { GRAVITY, SPEED, createArc, fly, launch, struckAt } from './flight.js';
+import { surfaceOf } from './hits.js';
 import { loading, lit, texture } from './materials.js';
 import { movers } from './shadows.js';
 import { createSmokescreen } from './smokescreen.js';
@@ -23,7 +24,7 @@ export function createGrenades(scene, world, match, player, fire, on) {
   world.veil = smoke.veil;
   const skin = lit(new THREE.MeshStandardMaterial({ map: texture('paint_o'), normalMap: texture('paint_n'), vertexColors: true, roughness: 0.55, metalness: 0.25 }));
   skin.map = null;
-  const item = () => { const make = () => { const mesh = new THREE.Mesh(new THREE.BufferGeometry(), skin); mesh.visible = false; mesh.castShadow = true; scene.add(mesh); movers.push(mesh); return mesh; }; return { body: make(), lever: make(), state: '', kind: 0, by: null, toss: null, p: new THREE.Vector3(), v: new THREE.Vector3(), off: new THREE.Vector3(), lp: new THREE.Vector3(), lv: new THREE.Vector3(), age: 0, bounced: 0, warned: false }; };
+  const item = () => { const make = () => { const mesh = new THREE.Mesh(new THREE.BufferGeometry(), skin); mesh.visible = false; mesh.castShadow = true; scene.add(mesh); movers.push(mesh); return mesh; }; return { body: make(), lever: make(), state: '', kind: 0, by: null, toss: null, p: new THREE.Vector3(), v: new THREE.Vector3(), off: new THREE.Vector3(), lp: new THREE.Vector3(), lv: new THREE.Vector3(), age: 0, bounced: 0, rolling: 0, last: 0, warned: false }; };
   const items = Array.from({ length: POOL }, item), shapes = {};
   const ready = new GLTFLoader(loading).loadAsync('./assets/grenades/grenades.glb').then(({ scene: kit }) => { kit.traverse((o) => { if (o.isMesh) shapes[o.name] = o.geometry; }); });
   // What each fighter has left: { frag, extra, kind }, `kind` being the smoke or flash they chose.
@@ -51,7 +52,7 @@ export function createGrenades(scene, world, match, player, fire, on) {
   function hold(f, toss, kind) {
     if (!toss.start()) return false;
     const t = items.find((q) => !q.state) ?? items[0], { id } = NADES[kind];
-    Object.assign(t, { state: 'hand', kind, by: f, toss, age: 0, bounced: 0, warned: false });
+    Object.assign(t, { state: 'hand', kind, by: f, toss, age: 0, bounced: 0, rolling: 0, last: 0, warned: false });
     if (shapes[id]) { t.body.geometry = shapes[id]; t.lever.geometry = shapes[`${id}_lever`]; }
     t.body.visible = t.lever.visible = false;
     return true;
@@ -84,7 +85,7 @@ export function createGrenades(scene, world, match, player, fire, on) {
     t.age = 0;
     t.lp.copy(t.body.position);
     t.lv.copy(v).multiplyScalar(0.22).add(point.set(Math.random() - 0.5, 2.4, Math.random() - 0.5));
-    on.sound('throw', at, 0.7);
+    on.sound('toss', at, 0.7);
   }
 
   // How much of someone a point can see: feet, chest and head, a third each.
@@ -97,6 +98,14 @@ export function createGrenades(scene, world, match, player, fire, on) {
       if (world.raycast(eye, dir.divideScalar(long || 1), long, normal) >= long - 0.05) n++;
     }
     return n / 3;
+  }
+
+  // What it sounds like depends on what it is and what it lands on. Never the same recording twice in a row.
+  function knock(t, hit) {
+    const made = surfaceOf(world.skinAt(t.p, struckAt)), can = t.kind > 0;
+    const set = made === 'metal' ? 'nade_metal' : made === 'sand' || made === 'wood' ? 'nade_soft' : can ? 'can_hard' : 'nade_hard', many = set.endsWith('hard') ? 4 : 2;
+    t.last = 1 + (t.last + Math.floor(Math.random() * (many - 1))) % many;
+    on.sound(set + t.last, t.p, Math.min(1.15, 0.14 + hit * 0.1), (can && set[0] === 'n' ? 1.18 : 1) * (0.95 + Math.random() * 0.1));
   }
 
   function goOff(t) {
@@ -196,7 +205,7 @@ export function createGrenades(scene, world, match, player, fire, on) {
         t.lever.visible = arm.holding;
         t.body.position.copy(arm.palm); t.body.quaternion.copy(arm.turn);
         t.lever.position.copy(arm.palm); t.lever.quaternion.copy(arm.turn);
-        if (pinned) on.sound('pin', t.by.position, mine ? 0.9 : 0.6);
+        if (pinned) on.sound('pin2', t.by.position, mine ? 0.9 : 0.6);
         if (mine && t.toss.held) {
           aiming = true;
           arc.show(start(t.by, yaw, player.getState().left, from), launch(look, speed), NADES[t.kind].color, NADES[t.kind].reach, camera.position);
@@ -210,7 +219,12 @@ export function createGrenades(scene, world, match, player, fire, on) {
       }
       t.age += dt;
       const hit = fly(world, t.p, t.v, dt), fast = t.v.length();
-      if (hit) { if (t.bounced++ < 5) on.sound('clink', t.p, Math.min(1, 0.25 + hit * 0.09)); if (id === 'frag' && !t.warned) { t.warned = true; for (const f of match.everyone[other(t.by.team)]) if (f.bot && f.health.hp > 0 && Math.random() < 0.6 && Math.hypot(f.position.x - t.p.x, f.position.z - t.p.z) < 8) f.bot.dodge(t.p.x, t.p.z); } }
+      if (hit) { if (t.bounced++ < 7) knock(t, hit); if (id === 'frag' && !t.warned) { t.warned = true; for (const f of match.everyone[other(t.by.team)]) if (f.bot && f.health.hp > 0 && Math.random() < 0.6 && Math.hypot(f.position.x - t.p.x, f.position.z - t.p.z) < 8) f.bot.dodge(t.p.x, t.p.z); } }
+      // Settled into a roll: one long recording that dies away as it slows.
+      if (t.bounced && t.rolling >= 0) {
+        t.rolling = !hit && Math.abs(t.v.y) < 0.5 && fast > 0.8 ? t.rolling + dt : 0;
+        if (t.rolling > 0.05) { t.rolling = -1; on.sound(t.kind ? 'can_roll' : 'nade_roll', t.p, Math.min(0.6, 0.16 + fast * 0.09), 0.92 + Math.min(0.2, fast * 0.03)); }
+      }
       t.off.multiplyScalar(Math.exp(-11 * dt));
       t.body.position.copy(t.p).add(t.off);
       t.body.quaternion.premultiply(turn.setFromAxisAngle(axis, Math.min(16, fast * 1.4) * dt));

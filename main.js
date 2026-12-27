@@ -106,7 +106,7 @@ const supply = createSupply(bombHud, () => { grenades.refill(); sounds.place('am
 
 nadeHud = createNadeHud(document.getElementById('hud'), bombHud, canvas);
 grenades = createGrenades(scene, world, match, player, bomb.fire, {
-  sound: (name, at, volume) => (at ? sounds.place(name, volume, at.distanceTo(player.group.position), side(at)) : sounds.click()),
+  sound: (name, at, volume, pitch) => (at ? sounds.place(name, volume, at.distanceTo(player.group.position), side(at), pitch) : sounds.click()),
   boom(kind, at) {
     const away = at.distanceTo(player.group.position), frag = kind === 'frag';
     sounds.place(kind, frag ? 2.2 : 1.9, away * 0.45, side(at));

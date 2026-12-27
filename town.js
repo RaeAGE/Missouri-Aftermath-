@@ -4,9 +4,9 @@ import { createLayout } from './layout.js';
 import { DECK, HALF_Z, HALL, X0, X1 } from './bounds.js';
 import { buildRuins } from './ruins.js';
 
-// Footprint of each model in assets/town/kit.glb: width (x), height, depth (z).
+// Footprint of each model in assets/town/kit2.glb: width (x), height, depth (z).
 export const SIZE = {
-  supply: [0.98, 0.6, 1.2], tank: [3.6, 2.35, 7.1], truck: [2.6, 2.9, 6.8], jeep: [1.9, 1.9, 4], wreck: [1.9, 1.7, 4], covered: [1.75, 1.35, 4.3],
+  supply: [0.98, 0.6, 1.2], tank: [3.6, 2.35, 7.1], truck: [2.3, 2.9, 6.75], jeep: [2.1, 1.8, 4.5], wreck: [2.1, 1.65, 4.5], covered: [1.75, 1.35, 4.3],
   boxBlue: [2.75, 2.87, 6.15], boxRed: [2.75, 2.87, 6.15], boxArmy: [2.75, 2.87, 6.15], hesco: [1.42, 1.45, 6.2], hesco2: [1.42, 2.85, 6.2],
   cratesA: [1.2, 0.93, 2.55], cratesB: [1.1, 1, 2.6], crate1: [0.7, 0.8, 1.3], sacks: [1.4, 0.82, 1.2], drum: [0.6, 0.93, 0.6], drumRed: [0.56, 0.88, 0.56], drums: [1.15, 0.93, 1.1],
   jersey: [3.4, 0.9, 0.6], blast: [3.35, 1.17, 0.5], bags: [2.95, 1.03, 0.7], bagsLow: [2.4, 0.7, 0.7], nest: [3.6, 1.03, 2.8], hedgehog: [1, 1.1, 1],
@@ -15,8 +15,8 @@ export const SIZE = {
 };
 // Hoods, trunks and flatbeds are lower than the rest: [from z, to z, height, width].
 const PARTS = {
-  covered: [[-2.15, -1.6, 0.93], [-1.6, 1.05, 1.35], [1.05, 2.15, 0.93]], truck: [[-3.4, 1.7, 2.9], [1.7, 2.6, 2.6, 2.2], [2.6, 3.4, 1.37, 2.2]],
-  jeep: [[-2, 1, 1.9], [1, 2, 1.22]], wreck: [[-2, 1, 1.7], [1, 2, 1.1]], fuel: [[-2.8, -0.7, 2.12], [-0.7, 0.7, 0.65], [0.7, 2.8, 2.12]],
+  covered: [[-2.15, -1.6, 0.93], [-1.6, 1.05, 1.35], [1.05, 2.15, 0.93]], truck: [[-3.38, 1.1, 2.9], [1.1, 3.38, 2.55]],
+  jeep: [[-2.25, -1.3, 1.3], [-1.3, 0.75, 1.8], [0.75, 2.25, 1.2]], wreck: [[-2.25, -1.3, 1.1], [-1.3, 0.75, 1.6], [0.75, 2.25, 1]], fuel: [[-2.8, -0.7, 2.12], [-0.7, 0.7, 0.65], [0.7, 2.8, 2.12]],
 };
 const layout = createLayout(SIZE, (model, blue) => (model !== 'box' ? model : blue ? 'boxBlue' : 'boxRed'), PARTS);
 const { PROPS, WALLS, SOLIDS, solid, put, pair, wall, walls } = layout;
@@ -147,7 +147,7 @@ export const BACKDROP = [
 ].map(([model, x, z, yaw, y = 0]) => ({ model, x, y, z, yaw, team: '', far: true }));
 
 export const LOOK = {
-  kit: './assets/town/kit.glb.gz', supply: './assets/town/supply.glb', light: 'light', sun: 'sun', sky: './assets/town/sky.jpg', hdr: './assets/town/sky.hdr',
+  kit: './assets/town/kit2.glb.gz', supply: './assets/town/supply.glb', light: 'light', sun: 'sun', sky: './assets/town/sky.jpg', hdr: './assets/town/sky.hdr',
   boxes: { boxBlue: [2.75, 2.85, 6.1], boxRed: [2.75, 2.85, 6.1], boxArmy: [2.75, 2.85, 6.1], hesco2: [1.42, 2.85, 6.2] }, noShadow: ['pole'],
   fog: [0xb5aca0, 0.0062], sunlight: [0xffd9a8, 3.9], bright: 0.85, backdrop: 0.8,
 };

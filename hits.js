@@ -20,9 +20,11 @@ for (const k of Object.values(KIND)) { k.dust = new THREE.Color(k.dust); k.chip 
 // Which of those each material is. Anything not named is concrete.
 const MADE = {};
 for (const [kind, names] of Object.entries({
-  brick: 'brick brickold hall ruin', wood: 'plank crate ammo', sand: 'sack hesco canvas cement dirt covered tyre rubber', ground: 'street', body: 'body',
-  metal: 'camo olive paint gunmetal track burnt glassy ctrBlue ctrRed ctrArmy ctrBlueF ctrRedF ctrArmyF tin rust steel roof girder jerry drumRed drum2 gen comp utility lamps bin aircon fuel can stripes',
+  brick: 'brick brickold hall ruin', wood: 'plank crate ammo', sand: 'sack hesco canvas tarp cement dirt covered tyre rubber', ground: 'street', body: 'body',
+  metal: 'hull char pane camo olive paint gunmetal track burnt glassy ctrBlue ctrRed ctrArmy ctrBlueF ctrRedF ctrArmyF tin rust steel roof girder jerry drumRed drum2 gen comp utility lamps bin aircon fuel can stripes',
 })) for (const n of names.split(' ')) MADE[n] = KIND[kind];
+// 'brick', 'wood', 'sand', 'ground', 'metal' or 'concrete', from a material's name.
+export const surfaceOf = (skin) => { for (const kind in KIND) if (KIND[kind] === MADE[skin]) return kind; return 'concrete'; };
 
 export function createHits(scene, world) {
   const quad = new THREE.PlaneGeometry(1, 1), dynamic = (count, size) => new THREE.InstancedBufferAttribute(new Float32Array(count * size), size).setUsage(THREE.DynamicDrawUsage);

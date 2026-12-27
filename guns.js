@@ -1,4 +1,5 @@
 // Every gun and its numbers. Distances are metres, spreads are degrees, damage is a whole shot's.
+// `unit` is metres per unit of the model, `sink` how far it sits down into the hand.
 // `mags` is how many spare magazines are carried; `spare` is that in rounds.
 // Models: "Ultimate Gun Pack" by Quaternius, CC0 (assets/guns.glb; `model` is the name in it).
 export const KINDS = {
@@ -29,12 +30,12 @@ export const KINDS = {
   },
   pistol: {
     label: 'PISTOLS', damage: 34, head: 75, far: 22, near: 15, fade: 30, hip: 2, ads: 0.8, rate: 4, mag: 12, mags: 4, reload: 1.2,
-    pellets: 1, zoom: 10, kick: 1.1, unit: 0.155, hold: [-0.28, 0.3], short: true, sound: ['pistol1', 'pistol2'],
+    pellets: 1, zoom: 10, kick: 1.1, unit: 0.132, sink: 0.13, hold: [-0.28, 0.3], short: true, sound: ['pistol1', 'pistol2'],
     flash: { style: 'puff', points: 5, size: 0.18, length: 0.2, time: 0.05, tint: 0xffd27a },
   },
   revolver: {
     label: 'REVOLVERS', damage: 55, head: 120, far: 36, near: 18, fade: 38, hip: 2.6, ads: 0.5, rate: 2, mag: 6, mags: 4, reload: 2.1,
-    pellets: 1, zoom: 13, kick: 2, unit: 0.155, hold: [-0.25, 0.3], short: true, sound: ['revolver1'],
+    pellets: 1, zoom: 13, kick: 2, unit: 0.138, sink: 0.04, hold: [-0.25, 0.3], short: true, sound: ['revolver1'],
     flash: { style: 'ring', points: 8, size: 0.32, length: 0.36, time: 0.07, tint: 0xffa64a, smoke: 0.5 },
   },
 };
@@ -72,8 +73,8 @@ const LIST = [
   ['sniper', 'SniperRifle_6', 'Deerstand', { damage: 85, head: 190, far: 85, rate: 0.9, hip: 6, back: 1.96 }],
   ['pistol', 'Pistol_1', 'Sidekick', {}],
   ['pistol', 'Pistol_2', 'Showboat', { damage: 38, head: 84, far: 24, rate: 3.5, mag: 9 }],
-  ['pistol', 'Pistol_3', 'Sundown', { damage: 42, head: 92, far: 27, rate: 3, mag: 8, near: 18, hip: 2.4, kick: 1.5 }],
-  ['pistol', 'Pistol_4', 'Longmag', { damage: 26, head: 58, far: 16, rate: 6, mag: 20, hip: 2.4, ads: 1.1 }],
+  ['pistol', 'Pistol_3', 'Sundown', { unit: 0.125, damage: 42, head: 92, far: 27, rate: 3, mag: 8, near: 18, hip: 2.4, kick: 1.5 }],
+  ['pistol', 'Pistol_4', 'Longmag', { unit: 0.12, sink: 0.38, damage: 26, head: 58, far: 16, rate: 6, mag: 20, hip: 2.4, ads: 1.1 }],
   ['pistol', 'Pistol_5', 'Pocket', { damage: 30, head: 66, far: 18, near: 12, fade: 25, rate: 5, mag: 14, hip: 1.7, ads: 1, reload: 1 }],
   ['pistol', 'Pistol_6', 'Marksman', { damage: 36, head: 90, far: 28, near: 24, fade: 40, rate: 3.2, mag: 10, hip: 2.6, ads: 0.3 }],
   ['revolver', 'Revolver_1', 'Marshal', {}],
